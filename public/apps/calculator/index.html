@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Noventra Scientific Calculator</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+        background: #0f0a1a; color: #f3e8ff;
+        min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 16px;
+      }
+      .calc {
+        width: 100%; max-width: 360px; background: #19102b;
+        border: 1px solid #3b2663; border-radius: 18px; padding: 18px;
+      }
+      .display {
+        background: #0b0714; border: 1px solid #2e1d4d; border-radius: 12px;
+        padding: 14px; text-align: right; margin-bottom: 14px;
+      }
+      .expr { min-height: 18px; font-size: 12px; color: #a78bfa; font-family: monospace; }
+      .val { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; word-break: break-all; }
+      .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+      button {
+        height: 48px; border: none; border-radius: 10px;
+        background: #261842; color: #f3e8ff; font-size: 15px; font-weight: 600; cursor: pointer;
+      }
+      button:hover { background: #342159; }
+      .op { background: #3b2663; color: #e9d5ff; }
+      .eq { background: #7c3aed; color: #fff; }
+      .eq:hover { background: #6d28d9; }
+    </style>
+  </head>
+  <body>
+    <main class="calc">
+      <div class="display">
+        <div id="expr" class="expr"></div>
+        <div id="val" class="val">0</div>
+      </div>
+      <div class="grid" id="keys"></div>
+    </main>
+    <script>
+      const BUTTONS = [
+        'C', '(', ')', '/',
+        '7', '8', '9', '*',
+        '4', '5', '6', '-',
+        '1', '2', '3', '+',
+        '0', '.', '⌫', '=',
+        'sin', 'cos', 'sqrt', '^'
+      ];
+      let input = '';
+      const exprEl = document.getElementById('expr');
+      const valEl = document.getElementById('val');
+      const keysEl = document.getElementById('keys');
+
+      function evaluateExpr(raw) {
+        const sanitized = raw
+          .replace(/sin\(/g, 'Math.sin(')
+          .replace(/cos\(/g, 'Math.cos(')
+          .replace(/sqrt\(/g, 'Math.sqrt(')
+          .replace(/\^/g, '**');
+        if (!/^[0-9+\-*/().\sMathsincoqrt*]+$/.test(sanitized)) throw new Error('Invalid');
+        const res = Function('"use strict";return (' + sanitized + ')')();
+        if (typeof res !== 'number' || !Number.isFinite(res)) throw new Error('Math error');
+        return Number(res.toPrecision(12));
+      }
+
+      function press(k) {
+        if (k === 'C') { input = ''; exprEl.textContent = ''; valEl.textContent = '0'; return; }
+        if (k === '⌫') { input = input.slice(0, -1); valEl.textContent = input || '0'; return; }
+        if (k === '=') {
+          if (!input) return;
+          try {
+            const out = evaluateExpr(input);
+            exprEl.textContent = input + ' =';
+            input = String(out);
+            valEl.textContent = input;
+          } catch {
+            valEl.textContent = 'Error';
+            input = '';
+          }
+          return;
+        }
+        if (['sin', 'cos', 'sqrt'].includes(k)) input += k + '(';
+        else input += k;
+        valEl.textContent = input;
+      }
+
+      BUTTONS.forEach((b) => {
+        const btn = document.createElement('button');
+        btn.textContent = b;
+        if (b === '=') btn.className = 'eq';
+        else if (['/', '*', '-', '+', 'C', '(', ')', '⌫', 'sin', 'cos', 'sqrt', '^'].includes(b)) btn.className = 'op';
+        btn.onclick = () => press(b);
+        keysEl.appendChild(btn);
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (/^[0-9+\-*/().]$/.test(e.key)) press(e.key);
+        else if (e.key === 'Enter') { e.preventDefault(); press('='); }
+        else if (e.key === 'Backspace') press('⌫');
+        else if (e.key === 'Escape') press('C');
+      });
+    </script>
+  </body>
+</html>

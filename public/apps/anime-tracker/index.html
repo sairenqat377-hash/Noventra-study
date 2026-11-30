@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Anime Watchlist</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+        background: #0f0a1a; color: #f3e8ff; padding: 22px; min-height: 100vh;
+      }
+      .wrap { max-width: 820px; margin: 0 auto; display: grid; gap: 16px; }
+      header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+      .form { display: flex; gap: 8px; flex-wrap: wrap; background: #19102b; padding: 14px; border-radius: 14px; border: 1px solid #3b2663; }
+      input, select {
+        background: #0f0a1a; border: 1px solid #3b2663; border-radius: 8px;
+        padding: 8px 10px; color: #fff; font-size: 13px;
+      }
+      .btn {
+        background: #7c3aed; color: #fff; border: none; border-radius: 999px;
+        padding: 8px 16px; font-size: 12px; font-weight: 600; cursor: pointer;
+      }
+      .row {
+        display: flex; align-items: center; justify-content: space-between; gap: 12px;
+        background: #19102b; border: 1px solid #342159; border-radius: 12px; padding: 14px;
+      }
+      .meta { font-size: 12px; color: #c4b5fd; margin-top: 3px; }
+      .ep { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+      .sm { background: #261842; border: 1px solid #4c2e82; color: #fff; border-radius: 8px; padding: 5px 10px; cursor: pointer; }
+    </style>
+  </head>
+  <body>
+    <main class="wrap">
+      <header>
+        <div>
+          <h1 style="font-size:20px;">Anime Watchlist</h1>
+          <p class="meta">Track your anime episodes and completion status locally</p>
+        </div>
+        <select id="filter">
+          <option value="All">All Series</option>
+          <option value="Watching">Watching</option>
+          <option value="Completed">Completed</option>
+        </select>
+      </header>
+      <form id="add-form" class="form">
+        <input id="title" type="text" placeholder="Anime title" style="flex:1;min-width:180px;" required />
+        <input id="total" type="number" min="1" value="12" style="width:90px;" aria-label="Total episodes" />
+        <button class="btn" type="submit">Add Series</button>
+      </form>
+      <section id="list" style="display:grid;gap:10px;"></section>
+    </main>
+    <script>
+      const KEY = 'noventra_anime_list_v1';
+      let items = JSON.parse(localStorage.getItem(KEY) || 'null') || [
+        { id: '1', title: 'Frieren: Beyond Journey’s End', watched: 14, total: 28 },
+        { id: '2', title: 'Jujutsu Kaisen', watched: 24, total: 24 },
+        { id: '3', title: 'Fullmetal Alchemist: Brotherhood', watched: 31, total: 64 }
+      ];
+      const listEl = document.getElementById('list');
+      const filterEl = document.getElementById('filter');
+      function save() { localStorage.setItem(KEY, JSON.stringify(items)); }
+      function render() {
+        const f = filterEl.value;
+        listEl.innerHTML = '';
+        items.filter((x) => {
+          const done = x.watched >= x.total;
+          if (f === 'Watching') return !done;
+          if (f === 'Completed') return done;
+          return true;
+        }).forEach((x) => {
+          const done = x.watched >= x.total;
+          const div = document.createElement('div');
+          div.className = 'row';
+          div.innerHTML = `<div><strong>${x.title}</strong><div class="meta">${done ? 'Completed' : 'Watching'} · ${x.watched}/${x.total} episodes</div></div>`;
+          const ctrl = document.createElement('div');
+          ctrl.className = 'ep';
+          const minus = document.createElement('button');
+          minus.className = 'sm'; minus.textContent = '-1';
+          minus.onclick = () => { if (x.watched > 0) { x.watched--; save(); render(); } };
+          const plus = document.createElement('button');
+          plus.className = 'sm'; plus.textContent = '+1';
+          plus.onclick = () => { if (x.watched < x.total) { x.watched++; save(); render(); } };
+          const del = document.createElement('button');
+          del.className = 'sm'; del.textContent = '×';
+          del.onclick = () => { items = items.filter((i) => i.id !== x.id); save(); render(); };
+          ctrl.append(minus, plus, del);
+          div.appendChild(ctrl);
+          listEl.appendChild(div);
+        });
+      }
+      document.getElementById('add-form').onsubmit = (e) => {
+        e.preventDefault();
+        const t = document.getElementById('title').value.trim();
+        const tot = Math.max(1, Number(document.getElementById('total').value) || 12);
+        if (!t) return;
+        items.unshift({ id: String(Date.now()), title: t, watched: 0, total: tot });
+        document.getElementById('title').value = '';
+        save(); render();
+      };
+      filterEl.onchange = render;
+      render();
+    </script>
+  </body>
+</html>

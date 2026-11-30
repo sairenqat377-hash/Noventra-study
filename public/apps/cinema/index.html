@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Noventra Cinema Vault</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+        background: #0f0a1a;
+        color: #f3e8ff;
+        min-height: 100vh;
+        padding: 20px;
+      }
+      .wrap { max-width: 960px; margin: 0 auto; display: grid; gap: 18px; }
+      header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+      h1 { font-size: 20px; font-weight: 700; }
+      .sub { font-size: 13px; color: #c4b5fd; }
+      .filters { display: flex; gap: 8px; flex-wrap: wrap; }
+      .tab {
+        background: #1d1430; color: #ddd6fe; border: 1px solid #3b2663;
+        border-radius: 999px; padding: 6px 14px; font-size: 12px; font-weight: 600; cursor: pointer;
+      }
+      .tab.active { background: #7c3aed; border-color: #8b5cf6; color: #fff; }
+      .theater {
+        background: #160f26; border: 1px solid #3b2663; border-radius: 14px; overflow: hidden;
+        display: grid; grid-template-columns: 1.5fr 1fr;
+      }
+      @media (max-width: 720px) { .theater { grid-template-columns: 1fr; } }
+      .screen {
+        position: relative; background: #07040d; min-height: 280px;
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+      }
+      canvas { width: 100%; height: 280px; display: block; }
+      .controls {
+        width: 100%; display: flex; align-items: center; justify-content: space-between;
+        padding: 10px 14px; background: #120b20; border-top: 1px solid #2e1d4d; font-size: 12px;
+      }
+      .btn {
+        background: #7c3aed; color: #fff; border: none; border-radius: 999px;
+        padding: 6px 14px; font-size: 12px; font-weight: 600; cursor: pointer;
+      }
+      .details { padding: 18px; display: flex; flex-direction: column; gap: 10px; }
+      .meta { font-size: 12px; color: #a78bfa; }
+      .synopsis { font-size: 13px; line-height: 1.55; color: #e9d5ff; }
+      .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+      .card {
+        background: #1a112d; border: 1px solid #342159; border-radius: 12px; padding: 14px;
+        cursor: pointer; text-align: left; color: inherit; transition: border-color 140ms ease;
+      }
+      .card:hover, .card.selected { border-color: #a855f7; background: #23163d; }
+      .card h3 { font-size: 14px; margin-bottom: 4px; }
+      .card p { font-size: 12px; color: #c4b5fd; }
+    </style>
+  </head>
+  <body>
+    <main class="wrap">
+      <header>
+        <div>
+          <h1>Noventra Cinema Vault</h1>
+          <p class="sub">Classic public-domain reels &amp; open animated cinema previews</p>
+        </div>
+        <div class="filters" id="filters"></div>
+      </header>
+
+      <section class="theater">
+        <div class="screen">
+          <canvas id="reel" width="600" height="320"></canvas>
+          <div class="controls">
+            <span id="reel-status">Playing Preview Reel</span>
+            <button id="play-toggle" class="btn" type="button">Pause Reel</button>
+          </div>
+        </div>
+        <div class="details">
+          <h2 id="film-title">Big Buck Bunny</h2>
+          <div id="film-meta" class="meta">Animation · 2008 · 10 min</div>
+          <p id="film-desc" class="synopsis"></p>
+          <div style="margin-top:auto;">
+            <button id="watchlist-btn" class="btn" type="button">Save to Watchlist</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="grid" id="film-grid"></section>
+    </main>
+
+    <script>
+      const FILMS = [
+        { id: 'bbb', title: 'Big Buck Bunny', genre: 'Animation', year: '2008', length: '10 min', color: '#8B5CF6', desc: 'A gentle giant rabbit outwits three mischievous forest rodents in Blender Institute’s landmark open-source animated short.' },
+        { id: 'sintel', title: 'Sintel', genre: 'Fantasy', year: '2010', length: '15 min', color: '#C026D3', desc: 'A young wanderer embarks on a perilous quest across frozen peaks in search of a baby dragon she befriended.' },
+        { id: 'metropolis', title: 'Metropolis (1927)', genre: 'Sci-Fi', year: '1927', length: '148 min', color: '#6366F1', desc: 'Fritz Lang’s monumental silent sci-fi vision of a futuristic city divided between towering spires and subterranean machines.' },
+        { id: 'tears', title: 'Tears of Steel', genre: 'Sci-Fi', year: '2012', length: '12 min', color: '#9333EA', desc: 'In a futuristic Amsterdam, a team of warriors and scientists attempt to save the world from automated machines.' },
+        { id: 'night', title: 'Night of the Living Dead', genre: 'Classic', year: '1968', length: '96 min', color: '#7E22CE', desc: 'Strangers trapped in a rural farmhouse fight to survive through the night in George Romero’s landmark classic.' },
+        { id: 'kid', title: 'The Kid', genre: 'Classic', year: '1921', length: '68 min', color: '#A855F7', desc: 'Charlie Chaplin’s Tramp raises an abandoned child in this timeless silent comedy-drama.' }
+      ];
+
+      let selected = FILMS[0];
+      let genre = 'All';
+      let playing = true;
+      let t = 0;
+      let saved = JSON.parse(localStorage.getItem('noventra_cinema_saved') || '[]');
+
+      const filtersEl = document.getElementById('filters');
+      const gridEl = document.getElementById('film-grid');
+      const titleEl = document.getElementById('film-title');
+      const metaEl = document.getElementById('film-meta');
+      const descEl = document.getElementById('film-desc');
+      const watchBtn = document.getElementById('watchlist-btn');
+      const playToggle = document.getElementById('play-toggle');
+      const reelStatus = document.getElementById('reel-status');
+      const canvas = document.getElementById('reel');
+      const ctx = canvas.getContext('2d');
+
+      const genres = ['All', 'Animation', 'Sci-Fi', 'Fantasy', 'Classic'];
+
+      function renderFilters() {
+        filtersEl.innerHTML = '';
+        genres.forEach((g) => {
+          const b = document.createElement('button');
+          b.className = 'tab' + (genre === g ? ' active' : '');
+          b.textContent = g;
+          b.onclick = () => { genre = g; renderFilters(); renderGrid(); };
+          filtersEl.appendChild(b);
+        });
+      }
+
+      function renderDetails() {
+        titleEl.textContent = selected.title;
+        metaEl.textContent = `${selected.genre} · ${selected.year} · ${selected.length}`;
+        descEl.textContent = selected.desc;
+        const isSaved = saved.includes(selected.id);
+        watchBtn.textContent = isSaved ? 'In Watchlist' : 'Save to Watchlist';
+      }
+
+      function renderGrid() {
+        gridEl.innerHTML = '';
+        FILMS.filter((f) => genre === 'All' || f.genre === genre).forEach((f) => {
+          const btn = document.createElement('button');
+          btn.className = 'card' + (selected.id === f.id ? ' selected' : '');
+          btn.innerHTML = `<h3>${f.title}</h3><p>${f.genre} · ${f.year} · ${f.length}</p>`;
+          btn.onclick = () => { selected = f; renderDetails(); renderGrid(); };
+          gridEl.appendChild(btn);
+        });
+      }
+
+      watchBtn.onclick = () => {
+        if (saved.includes(selected.id)) saved = saved.filter((id) => id !== selected.id);
+        else saved.push(selected.id);
+        localStorage.setItem('noventra_cinema_saved', JSON.stringify(saved));
+        renderDetails();
+      };
+
+      playToggle.onclick = () => {
+        playing = !playing;
+        playToggle.textContent = playing ? 'Pause Reel' : 'Play Reel';
+        reelStatus.textContent = playing ? 'Playing Preview Reel' : 'Paused';
+      };
+
+      function drawReel() {
+        if (playing) t += 0.03;
+        ctx.fillStyle = '#07040d';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Cinema glow
+        const grad = ctx.createRadialGradient(300, 160, 20, 300, 160, 260);
+        grad.addColorStop(0, selected.color + '66');
+        grad.addColorStop(1, '#07040d');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Animated film waves
+        ctx.strokeStyle = 'rgba(216, 180, 254, 0.35)';
+        ctx.lineWidth = 2;
+        for (let i = 0; i < 4; i++) {
+          ctx.beginPath();
+          for (let x = 0; x <= canvas.width; x += 20) {
+            const y = 160 + Math.sin(x * 0.015 + t + i) * (24 + i * 8);
+            if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+        }
+
+        // Film strip border
+        ctx.fillStyle = '#120b20';
+        ctx.fillRect(0, 0, canvas.width, 26);
+        ctx.fillRect(0, canvas.height - 26, canvas.width, 26);
+        ctx.fillStyle = '#3b2663';
+        const offset = (t * 40) % 40;
+        for (let x = -40; x < canvas.width + 40; x += 40) {
+          ctx.fillRect(x - offset, 7, 18, 12);
+          ctx.fillRect(x - offset, canvas.height - 19, 18, 12);
+        }
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '700 24px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(selected.title, 300, 152);
+        ctx.fillStyle = '#d8b4fe';
+        ctx.font = '500 13px system-ui, sans-serif';
+        ctx.fillText(`${selected.genre} · ${selected.year} · ${selected.length}`, 300, 180);
+
+        requestAnimationFrame(drawReel);
+      }
+
+      renderFilters();
+      renderDetails();
+      renderGrid();
+      requestAnimationFrame(drawReel);
+    </script>
+  </body>
+</html>

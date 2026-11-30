@@ -1,0 +1,11 @@
+{
+  "id": "minecraft-classic",
+  "title": "Minecraft Classic",
+  "category": "Sandbox",
+  "description": "Build and explore classic block worlds directly in your browser with 32 iconic blocks.",
+  "controls": "WASD / Mouse / Space / B",
+  "iframeUrl": "https://classic.minecraft.net/",
+  "accentColor": "#16A34A",
+  "iconType": "minecraft",
+  "year": "2026"
+}

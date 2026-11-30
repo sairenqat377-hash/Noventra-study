@@ -1,0 +1,11 @@
+{
+  "id": "smash-karts",
+  "title": "Smash Karts",
+  "category": "Racing",
+  "description": "3D multiplayer kart battle arena—drift, collect power-ups, and blast rivals.",
+  "controls": "WASD or Arrows / Space",
+  "iframeUrl": "https://smashkarts.io/",
+  "accentColor": "#EF4444",
+  "iconType": "smash-karts",
+  "year": "2026"
+}

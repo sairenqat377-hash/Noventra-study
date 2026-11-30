@@ -1,0 +1,11 @@
+{
+  "id": "gta-5",
+  "title": "GTA 5",
+  "category": "Action",
+  "description": "Play GTA 5 directly in your browser inside Noventra's iframe player.",
+  "controls": "WASD / Mouse / Space",
+  "iframeUrl": "https://playgta5.org/",
+  "accentColor": "#16A34A",
+  "iconType": "gta-5",
+  "year": "2026"
+}

@@ -1,0 +1,12 @@
+{
+  "id": "eaglercraft-26-2",
+  "title": "Eaglercraft 26.2",
+  "section": "Games",
+  "category": "Sandbox",
+  "description": "Play Eaglercraft 26.2 directly in your browser with WebAssembly, survival and creative worlds, and multiplayer servers.",
+  "controls": "WASD / Mouse / Space / E",
+  "iframeUrl": "https://dhyeybg.github.io/Eaglercraft-26.2/",
+  "accentColor": "#15803D",
+  "iconType": "eaglercraft",
+  "year": "2026"
+}

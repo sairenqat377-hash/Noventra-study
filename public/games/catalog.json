@@ -1,0 +1,18 @@
+{
+  "games": [
+    "/games/cookie-clicker/game.json",
+    "/games/gta-5/game.json",
+    "/games/worldguessr/game.json",
+    "/games/granny/game.json",
+    "/games/roblox/game.json",
+    "/games/eaglercraft-26-2/game.json",
+    "/games/minecraft-classic/game.json",
+    "/games/smash-karts/game.json",
+    "/games/krunker/game.json",
+    "/games/shell-shockers/game.json",
+    "/games/paper-io-2/game.json",
+    "/games/hole-io/game.json",
+    "/games/little-alchemy-2/game.json",
+    "/games/sandspiel/game.json"
+  ]
+}

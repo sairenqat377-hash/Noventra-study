@@ -1,0 +1,73 @@
+{
+  "items": [
+    {
+      "id": "chatgpt",
+      "title": "ChatGPT",
+      "section": "AI",
+      "category": "AI Assistant",
+      "description": "Open ChatGPT by OpenAI for writing, coding, brainstorming, and step-by-step explanations.",
+      "controls": "Web App · Opens Official Site",
+      "iframeUrl": "https://chatgpt.com/",
+      "externalLaunch": true,
+      "accentColor": "#10A37F",
+      "iconType": "ai-chatgpt"
+    },
+    {
+      "id": "gemini",
+      "title": "Gemini",
+      "section": "AI",
+      "category": "AI Assistant",
+      "description": "Open Google Gemini for research, writing, coding help, and multimodal chat.",
+      "controls": "Web App · Opens Official Site",
+      "iframeUrl": "https://gemini.google.com/",
+      "externalLaunch": true,
+      "accentColor": "#4285F4",
+      "iconType": "ai-gemini"
+    },
+    {
+      "id": "claude",
+      "title": "Claude",
+      "section": "AI",
+      "category": "AI Assistant",
+      "description": "Open Claude by Anthropic for thoughtful writing, coding, and deep document analysis.",
+      "controls": "Web App · Opens Official Site",
+      "iframeUrl": "https://claude.ai/",
+      "externalLaunch": true,
+      "accentColor": "#D97757",
+      "iconType": "ai-claude"
+    },
+    {
+      "id": "prompt-builder",
+      "title": "Prompt Studio",
+      "section": "AI",
+      "category": "Workflow",
+      "description": "Compose structured role, context, constraint, and output templates with one-click copy.",
+      "controls": "Select preset or edit fields · Copy Prompt",
+      "iframeUrl": "/apps/prompt-builder/index.html",
+      "accentColor": "#7C3AED",
+      "iconType": "ai-prompt"
+    },
+    {
+      "id": "minimax-bot",
+      "title": "Minimax Logic Arena",
+      "section": "AI",
+      "category": "Algorithm",
+      "description": "Play against an unbeatable Minimax game-tree solver and inspect live node scores.",
+      "controls": "Click any square to place X",
+      "iframeUrl": "/apps/minimax-bot/index.html",
+      "accentColor": "#9333EA",
+      "iconType": "ai-bot"
+    },
+    {
+      "id": "life-sim",
+      "title": "Neural Grid Life",
+      "section": "AI",
+      "category": "Simulation",
+      "description": "Interactive cellular automaton playground with gliders, pulsars, and custom seeds.",
+      "controls": "Click cells to toggle · Play / Step",
+      "iframeUrl": "/apps/life-sim/index.html",
+      "accentColor": "#6366F1",
+      "iconType": "ai-grid"
+    }
+  ]
+}

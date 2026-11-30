@@ -1,0 +1,6 @@
+{
+  "name": "Chrome Arcade",
+  "description": "An unblocked browser-style game portal modeled after Google Chrome, loading games from JSON manifests inside iframes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

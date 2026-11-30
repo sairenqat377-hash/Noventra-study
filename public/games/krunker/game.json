@@ -1,0 +1,11 @@
+{
+  "id": "krunker",
+  "title": "Krunker.io",
+  "category": "Shooter",
+  "description": "Fast-paced browser FPS with custom classes, parkour movement, and arena combat.",
+  "controls": "WASD / Mouse / Space / R",
+  "iframeUrl": "https://krunker.io/",
+  "accentColor": "#F59E0B",
+  "iconType": "krunker",
+  "year": "2026"
+}

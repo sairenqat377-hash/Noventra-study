@@ -1,0 +1,11 @@
+{
+  "id": "hole-io",
+  "title": "Hole.io",
+  "category": "Arcade",
+  "description": "Swallow street props, cars, and entire skyscrapers as your black hole grows.",
+  "controls": "Mouse / WASD / Arrow Keys",
+  "iframeUrl": "https://voodoo.io/hole",
+  "accentColor": "#8B5CF6",
+  "iconType": "hole-io",
+  "year": "2026"
+}

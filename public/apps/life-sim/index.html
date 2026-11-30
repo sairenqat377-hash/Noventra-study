@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Neural Grid Life</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+        background: #0f0a1a; color: #f3e8ff; min-height: 100vh;
+        display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 16px; gap: 12px;
+      }
+      .bar {
+        display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+        background: #19102b; border: 1px solid #3b2663; border-radius: 999px; padding: 8px 16px; font-size: 12px;
+      }
+      .btn {
+        background: #7c3aed; color: #fff; border: none; border-radius: 999px;
+        padding: 6px 14px; font-size: 12px; font-weight: 600; cursor: pointer;
+      }
+      .sec { background: #261842; border: 1px solid #4c2e82; }
+      canvas { background: #07040d; border: 1px solid #3b2663; border-radius: 12px; cursor: pointer; max-width: 100%; }
+    </style>
+  </head>
+  <body>
+    <div class="bar">
+      <strong>Neural Grid Life</strong>
+      <span id="gen" style="color:#c4b5fd;font-variant-numeric:tabular-nums;">Gen 0</span>
+      <button id="play" class="btn" type="button">Pause</button>
+      <button id="step" class="btn sec" type="button">Step</button>
+      <button id="rand" class="btn sec" type="button">Randomize</button>
+      <button id="clear" class="btn sec" type="button">Clear</button>
+    </div>
+    <canvas id="c" width="640" height="440"></canvas>
+    <script>
+      const c = document.getElementById('c');
+      const ctx = c.getContext('2d');
+      const CELL = 16;
+      const COLS = c.width / CELL;
+      const ROWS = c.height / CELL;
+      let grid = [];
+      let running = true;
+      let gen = 0;
+
+      function seed() {
+        gen = 0;
+        grid = Array.from({ length: ROWS }, () => Array.from({ length: COLS }, () => (Math.random() < 0.24 ? 1 : 0)));
+      }
+      function stepGrid() {
+        const next = Array.from({ length: ROWS }, () => Array(COLS).fill(0));
+        for (let r = 0; r < ROWS; r++) {
+          for (let col = 0; col < COLS; col++) {
+            let n = 0;
+            for (let dr = -1; dr <= 1; dr++) {
+              for (let dc = -1; dc <= 1; dc++) {
+                if (dr === 0 && dc === 0) continue;
+                const rr = (r + dr + ROWS) % ROWS;
+                const cc = (col + dc + COLS) % COLS;
+                n += grid[rr][cc];
+              }
+            }
+            next[r][col] = grid[r][col] ? (n === 2 || n === 3 ? 1 : 0) : n === 3 ? 1 : 0;
+          }
+        }
+        grid = next; gen++;
+        document.getElementById('gen').textContent = 'Gen ' + gen;
+      }
+      function draw() {
+        ctx.fillStyle = '#07040d'; ctx.fillRect(0, 0, c.width, c.height);
+        for (let r = 0; r < ROWS; r++) {
+          for (let col = 0; col < COLS; col++) {
+            if (grid[r][col]) {
+              ctx.fillStyle = '#a855f7';
+              ctx.fillRect(col * CELL + 1, r * CELL + 1, CELL - 2, CELL - 2);
+            }
+          }
+        }
+      }
+      c.onclick = (e) => {
+        const rect = c.getBoundingClientRect();
+        const col = Math.floor(((e.clientX - rect.left) * (c.width / rect.width)) / CELL);
+        const row = Math.floor(((e.clientY - rect.top) * (c.height / rect.height)) / CELL);
+        if (grid[row] && grid[row][col] !== undefined) {
+          grid[row][col] = grid[row][col] ? 0 : 1;
+          draw();
+        }
+      };
+      document.getElementById('play').onclick = (e) => {
+        running = !running; e.target.textContent = running ? 'Pause' : 'Play';
+      };
+      document.getElementById('step').onclick = () => { stepGrid(); draw(); };
+      document.getElementById('rand').onclick = () => { seed(); draw(); };
+      document.getElementById('clear').onclick = () => {
+        gen = 0; grid = Array.from({ length: ROWS }, () => Array(COLS).fill(0));
+        document.getElementById('gen').textContent = 'Gen 0'; draw();
+      };
+      seed();
+      setInterval(() => { if (running) stepGrid(); draw(); }, 110);
+    </script>
+  </body>
+</html>

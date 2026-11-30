@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Focus Timer</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+        background: #0f0a1a; color: #f3e8ff; min-height: 100vh;
+        display: flex; align-items: center; justify-content: center; padding: 20px;
+      }
+      .box {
+        width: 100%; max-width: 420px; background: #19102b; border: 1px solid #3b2663;
+        border-radius: 18px; padding: 28px; text-align: center;
+      }
+      .presets { display: flex; justify-content: center; gap: 8px; margin-bottom: 22px; }
+      .chip {
+        background: #23163d; color: #ddd6fe; border: 1px solid #3f286a;
+        border-radius: 999px; padding: 7px 14px; font-size: 12px; font-weight: 600; cursor: pointer;
+      }
+      .chip.active { background: #7c3aed; border-color: #8b5cf6; color: #fff; }
+      .clock {
+        font-size: 64px; font-weight: 800; font-variant-numeric: tabular-nums;
+        letter-spacing: -0.02em; margin: 12px 0 24px; color: #f5f3ff;
+      }
+      .actions { display: flex; justify-content: center; gap: 10px; }
+      .btn {
+        background: #7c3aed; color: #fff; border: none; border-radius: 999px;
+        padding: 11px 24px; font-size: 14px; font-weight: 600; cursor: pointer;
+      }
+      .sec { background: #261842; border: 1px solid #3f286a; color: #e9d5ff; }
+    </style>
+  </head>
+  <body>
+    <main class="box">
+      <div class="presets">
+        <button class="chip active" data-min="25" type="button">Focus 25m</button>
+        <button class="chip" data-min="5" type="button">Short Break 5m</button>
+        <button class="chip" data-min="15" type="button">Long Break 15m</button>
+      </div>
+      <div id="clock" class="clock">25:00</div>
+      <div class="actions">
+        <button id="toggle" class="btn" type="button">Start</button>
+        <button id="reset" class="btn sec" type="button">Reset</button>
+      </div>
+    </main>
+    <script>
+      let baseSeconds = 25 * 60;
+      let remaining = baseSeconds;
+      let timer = null;
+      const clock = document.getElementById('clock');
+      const toggle = document.getElementById('toggle');
+      const chips = document.querySelectorAll('.chip');
+
+      function render() {
+        const m = String(Math.floor(remaining / 60)).padStart(2, '0');
+        const s = String(remaining % 60).padStart(2, '0');
+        clock.textContent = `${m}:${s}`;
+      }
+      function chime() {
+        try {
+          const ac = new (window.AudioContext || window.webkitAudioContext)();
+          const o = ac.createOscillator();
+          const g = ac.createGain();
+          o.frequency.value = 660;
+          g.gain.setValueAtTime(0.08, ac.currentTime);
+          g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + 0.45);
+          o.connect(g); g.connect(ac.destination); o.start(); o.stop(ac.currentTime + 0.45);
+        } catch {}
+      }
+
+      toggle.onclick = () => {
+        if (timer) {
+          clearInterval(timer); timer = null; toggle.textContent = 'Start';
+        } else {
+          toggle.textContent = 'Pause';
+          timer = setInterval(() => {
+            remaining--;
+            render();
+            if (remaining <= 0) {
+              clearInterval(timer); timer = null; toggle.textContent = 'Start'; chime();
+            }
+          }, 1000);
+        }
+      };
+
+      document.getElementById('reset').onclick = () => {
+        clearInterval(timer); timer = null; toggle.textContent = 'Start';
+        remaining = baseSeconds; render();
+      };
+
+      chips.forEach((c) => {
+        c.onclick = () => {
+          chips.forEach((x) => x.classList.remove('active'));
+          c.classList.add('active');
+          clearInterval(timer); timer = null; toggle.textContent = 'Start';
+          baseSeconds = Number(c.dataset.min) * 60;
+          remaining = baseSeconds;
+          render();
+        };
+      });
+      render();
+    </script>
+  </body>
+</html>

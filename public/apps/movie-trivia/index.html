@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Cinema Trivia</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+        background: #0f0a1a; color: #f3e8ff;
+        min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px;
+      }
+      .card {
+        width: 100%; max-width: 560px; background: #19102b;
+        border: 1px solid #3b2663; border-radius: 16px; padding: 24px;
+      }
+      .top { display: flex; justify-content: space-between; font-size: 13px; color: #c4b5fd; margin-bottom: 16px; }
+      h1 { font-size: 20px; margin-bottom: 16px; line-height: 1.4; }
+      .opts { display: grid; gap: 10px; }
+      .opt {
+        background: #23163d; border: 1px solid #3f286a; border-radius: 10px;
+        padding: 12px 14px; color: #f3e8ff; text-align: left; font-size: 14px; cursor: pointer;
+      }
+      .opt:hover:not(:disabled) { border-color: #a855f7; background: #2e1d50; }
+      .opt.correct { background: #14532d; border-color: #22c55e; }
+      .opt.wrong { background: #7f1d1d; border-color: #ef4444; }
+      .footer { margin-top: 18px; display: flex; justify-content: space-between; align-items: center; }
+      .btn {
+        background: #7c3aed; color: #fff; border: none; border-radius: 999px;
+        padding: 9px 18px; font-size: 13px; font-weight: 600; cursor: pointer;
+      }
+      .hidden { display: none; }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <div class="top">
+        <span id="q-num">Question 1 / 6</span>
+        <span>Score <strong id="score">0</strong></span>
+      </div>
+      <h1 id="question"></h1>
+      <div id="options" class="opts"></div>
+      <div class="footer">
+        <span id="feedback" style="font-size:13px;color:#c4b5fd;"></span>
+        <button id="next-btn" class="btn hidden" type="button">Next</button>
+      </div>
+    </main>
+    <script>
+      const QUESTIONS = [
+        { q: 'Which 2010 film directed by Christopher Nolan explores dream-within-a-dream heists?', opts: ['Inception', 'Interstellar', 'Tenet', 'Memento'], a: 0 },
+        { q: 'Which studio created the open-source animated short Big Buck Bunny?', opts: ['Pixar', 'Blender Institute', 'Aardman', 'Laika'], a: 1 },
+        { q: 'What is the name of the fictional desert planet in Dune?', opts: ['Tatooine', 'Arrakis', 'Solaris', 'Krypton'], a: 1 },
+        { q: 'Which silent 1927 sci-fi classic was directed by Fritz Lang?', opts: ['Nosferatu', 'Metropolis', 'Modern Times', 'Cabinet of Dr. Caligari'], a: 1 },
+        { q: 'In The Matrix (1999), which pill does Neo choose?', opts: ['Blue', 'Red', 'Green', 'Silver'], a: 1 },
+        { q: 'Which animated film features the song "Remember Me" and the Land of the Dead?', opts: ['Coco', 'Soul', 'Encanto', 'Up'], a: 0 }
+      ];
+      let idx = 0, score = 0;
+      const qNum = document.getElementById('q-num');
+      const scoreEl = document.getElementById('score');
+      const qEl = document.getElementById('question');
+      const optsEl = document.getElementById('options');
+      const fbEl = document.getElementById('feedback');
+      const nextBtn = document.getElementById('next-btn');
+
+      function render() {
+        if (idx >= QUESTIONS.length) {
+          qNum.textContent = 'Completed';
+          qEl.textContent = `Final Score: ${score} / ${QUESTIONS.length}`;
+          optsEl.innerHTML = '';
+          fbEl.textContent = score >= 5 ? 'Cinema expert!' : 'Great run!';
+          nextBtn.textContent = 'Play Again';
+          nextBtn.classList.remove('hidden');
+          return;
+        }
+        const cur = QUESTIONS[idx];
+        qNum.textContent = `Question ${idx + 1} / ${QUESTIONS.length}`;
+        qEl.textContent = cur.q;
+        fbEl.textContent = '';
+        nextBtn.textContent = idx === QUESTIONS.length - 1 ? 'Finish' : 'Next';
+        nextBtn.classList.add('hidden');
+        optsEl.innerHTML = '';
+        cur.opts.forEach((txt, i) => {
+          const b = document.createElement('button');
+          b.className = 'opt';
+          b.textContent = txt;
+          b.onclick = () => {
+            Array.from(optsEl.children).forEach((c, ci) => {
+              c.disabled = true;
+              if (ci === cur.a) c.classList.add('correct');
+            });
+            if (i === cur.a) {
+              score++;
+              scoreEl.textContent = String(score);
+              fbEl.textContent = 'Correct!';
+            } else {
+              b.classList.add('wrong');
+              fbEl.textContent = 'Correct answer: ' + cur.opts[cur.a];
+            }
+            nextBtn.classList.remove('hidden');
+          };
+          optsEl.appendChild(b);
+        });
+      }
+
+      nextBtn.onclick = () => {
+        if (idx >= QUESTIONS.length) { idx = 0; score = 0; scoreEl.textContent = '0'; }
+        else idx++;
+        render();
+      };
+      render();
+    </script>
+  </body>
+</html>

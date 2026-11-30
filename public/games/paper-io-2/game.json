@@ -1,0 +1,11 @@
+{
+  "id": "paper-io-2",
+  "title": "Paper.io 2",
+  "category": "Arcade",
+  "description": "Draw loops to claim territory and cut off opponents before they cross your trail.",
+  "controls": "Mouse / Arrow Keys / WASD",
+  "iframeUrl": "https://voodoo.io/paper2",
+  "accentColor": "#06B6D4",
+  "iconType": "paper-io",
+  "year": "2026"
+}

@@ -1,0 +1,37 @@
+{
+  "items": [
+    {
+      "id": "anime-tracker",
+      "title": "Anime Watchlist",
+      "section": "Anime",
+      "category": "Tracker",
+      "description": "Track your favorite anime series, episode progress, and personal ratings locally.",
+      "controls": "+1 Episode · Filter by Watching / Completed",
+      "iframeUrl": "/apps/anime-tracker/index.html",
+      "accentColor": "#DB2777",
+      "iconType": "anime-list"
+    },
+    {
+      "id": "anime-quiz",
+      "title": "Anime Lore Quiz",
+      "section": "Anime",
+      "category": "Trivia",
+      "description": "Challenge yourself with questions spanning classic shonen, mecha, and anime studios.",
+      "controls": "Click choices to answer",
+      "iframeUrl": "/apps/anime-quiz/index.html",
+      "accentColor": "#9333EA",
+      "iconType": "anime-quiz"
+    },
+    {
+      "id": "sketch-pad",
+      "title": "Manga Sketch Pad",
+      "section": "Anime",
+      "category": "Creative",
+      "description": "Draw characters and panels on an ink-and-violet canvas and export PNG artwork.",
+      "controls": "Click & drag to draw · Download PNG",
+      "iframeUrl": "/apps/sketch-pad/index.html",
+      "accentColor": "#7E22CE",
+      "iconType": "anime-sketch"
+    }
+  ]
+}

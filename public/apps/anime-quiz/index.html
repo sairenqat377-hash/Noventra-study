@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Anime Lore Quiz</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+        background: #0f0a1a; color: #f3e8ff;
+        min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px;
+      }
+      .card {
+        width: 100%; max-width: 560px; background: #19102b;
+        border: 1px solid #3b2663; border-radius: 16px; padding: 24px;
+      }
+      .top { display: flex; justify-content: space-between; font-size: 13px; color: #c4b5fd; margin-bottom: 16px; }
+      h1 { font-size: 20px; margin-bottom: 16px; line-height: 1.4; }
+      .opts { display: grid; gap: 10px; }
+      .opt {
+        background: #23163d; border: 1px solid #3f286a; border-radius: 10px;
+        padding: 12px 14px; color: #f3e8ff; text-align: left; font-size: 14px; cursor: pointer;
+      }
+      .opt:hover:not(:disabled) { border-color: #a855f7; background: #2e1d50; }
+      .opt.correct { background: #14532d; border-color: #22c55e; }
+      .opt.wrong { background: #7f1d1d; border-color: #ef4444; }
+      .footer { margin-top: 18px; display: flex; justify-content: space-between; align-items: center; }
+      .btn {
+        background: #7c3aed; color: #fff; border: none; border-radius: 999px;
+        padding: 9px 18px; font-size: 13px; font-weight: 600; cursor: pointer;
+      }
+      .hidden { display: none; }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <div class="top">
+        <span id="q-num">Question 1 / 6</span>
+        <span>Score <strong id="score">0</strong></span>
+      </div>
+      <h1 id="question"></h1>
+      <div id="options" class="opts"></div>
+      <div class="footer">
+        <span id="feedback" style="font-size:13px;color:#c4b5fd;"></span>
+        <button id="next-btn" class="btn hidden" type="button">Next</button>
+      </div>
+    </main>
+    <script>
+      const QUESTIONS = [
+        { q: 'Which studio animated Spirited Away and Princess Mononoke?', opts: ['Kyoto Animation', 'Studio Ghibli', 'MAPPA', 'Bones'], a: 1 },
+        { q: 'In Fullmetal Alchemist, what are the Elric brothers searching for?', opts: ['Dragon Balls', 'Philosopher’s Stone', 'One Piece', 'Death Note'], a: 1 },
+        { q: 'Who is the captain of the Straw Hat Pirates?', opts: ['Roronoa Zoro', 'Monkey D. Luffy', 'Portgas D. Ace', 'Sanji'], a: 1 },
+        { q: 'Which anime features the Survey Corps defending walls from Titans?', opts: ['Attack on Titan', 'Bleach', 'Chainsaw Man', 'Demon Slayer'], a: 0 },
+        { q: 'In Hunter x Hunter, what is the name of the energy system used by Hunters?', opts: ['Chakra', 'Ki', 'Nen', 'Reiatsu'], a: 2 },
+        { q: 'Which 2016 Makoto Shinkai film follows Taki and Mitsuha swapping bodies?', opts: ['Your Name', 'Weathering With You', 'Suzume', 'A Silent Voice'], a: 0 }
+      ];
+      let idx = 0, score = 0;
+      const qNum = document.getElementById('q-num');
+      const scoreEl = document.getElementById('score');
+      const qEl = document.getElementById('question');
+      const optsEl = document.getElementById('options');
+      const fbEl = document.getElementById('feedback');
+      const nextBtn = document.getElementById('next-btn');
+
+      function render() {
+        if (idx >= QUESTIONS.length) {
+          qNum.textContent = 'Completed';
+          qEl.textContent = `Final Score: ${score} / ${QUESTIONS.length}`;
+          optsEl.innerHTML = '';
+          fbEl.textContent = score >= 5 ? 'Otaku master!' : 'Nice run!';
+          nextBtn.textContent = 'Play Again';
+          nextBtn.classList.remove('hidden');
+          return;
+        }
+        const cur = QUESTIONS[idx];
+        qNum.textContent = `Question ${idx + 1} / ${QUESTIONS.length}`;
+        qEl.textContent = cur.q;
+        fbEl.textContent = '';
+        nextBtn.textContent = idx === QUESTIONS.length - 1 ? 'Finish' : 'Next';
+        nextBtn.classList.add('hidden');
+        optsEl.innerHTML = '';
+        cur.opts.forEach((txt, i) => {
+          const b = document.createElement('button');
+          b.className = 'opt';
+          b.textContent = txt;
+          b.onclick = () => {
+            Array.from(optsEl.children).forEach((c, ci) => {
+              c.disabled = true;
+              if (ci === cur.a) c.classList.add('correct');
+            });
+            if (i === cur.a) {
+              score++;
+              scoreEl.textContent = String(score);
+              fbEl.textContent = 'Correct!';
+            } else {
+              b.classList.add('wrong');
+              fbEl.textContent = 'Correct answer: ' + cur.opts[cur.a];
+            }
+            nextBtn.classList.remove('hidden');
+          };
+          optsEl.appendChild(b);
+        });
+      }
+      nextBtn.onclick = () => {
+        if (idx >= QUESTIONS.length) { idx = 0; score = 0; scoreEl.textContent = '0'; }
+        else idx++;
+        render();
+      };
+      render();
+    </script>
+  </body>
+</html>

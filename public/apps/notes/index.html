@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Noventra Notes</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+        background: #0f0a1a; color: #f3e8ff; height: 100vh; display: flex;
+      }
+      aside {
+        width: 240px; background: #160f26; border-right: 1px solid #321f54;
+        padding: 14px; display: flex; flex-direction: column; gap: 10px;
+      }
+      .new-btn {
+        background: #7c3aed; color: #fff; border: none; border-radius: 999px;
+        padding: 8px 14px; font-size: 13px; font-weight: 600; cursor: pointer;
+      }
+      .list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+      .note-item {
+        background: transparent; border: 1px solid transparent; border-radius: 10px;
+        padding: 9px 10px; text-align: left; color: #ddd6fe; cursor: pointer; font-size: 13px;
+      }
+      .note-item.active { background: #261842; border-color: #7c3aed; color: #fff; }
+      main { flex: 1; display: flex; flex-direction: column; padding: 18px; gap: 12px; }
+      .top { display: flex; gap: 10px; align-items: center; }
+      input {
+        flex: 1; background: #19102b; border: 1px solid #3b2663; border-radius: 10px;
+        padding: 9px 12px; color: #fff; font-size: 15px; font-weight: 600; outline: none;
+      }
+      textarea {
+        flex: 1; background: #19102b; border: 1px solid #3b2663; border-radius: 12px;
+        padding: 14px; color: #f3e8ff; font-size: 14px; line-height: 1.6; resize: none; outline: none;
+      }
+      .ghost {
+        background: #23163d; color: #e9d5ff; border: 1px solid #3b2663; border-radius: 999px;
+        padding: 8px 14px; font-size: 12px; font-weight: 600; cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <aside>
+      <button id="add-note" class="new-btn" type="button">+ New Note</button>
+      <div id="list" class="list"></div>
+    </aside>
+    <main>
+      <div class="top">
+        <input id="title" type="text" placeholder="Note title" />
+        <button id="export-btn" class="ghost" type="button">Download .txt</button>
+        <button id="del-btn" class="ghost" type="button">Delete</button>
+      </div>
+      <textarea id="body" placeholder="Write your notes here... Saved automatically."></textarea>
+    </main>
+    <script>
+      const KEY = 'noventra_notes_v1';
+      let notes = JSON.parse(localStorage.getItem(KEY) || 'null') || [
+        { id: '1', title: 'Welcome to Noventra Notes', body: 'Your notes are stored locally in your browser.' }
+      ];
+      let activeId = notes[0].id;
+      const listEl = document.getElementById('list');
+      const titleEl = document.getElementById('title');
+      const bodyEl = document.getElementById('body');
+
+      function save() { localStorage.setItem(KEY, JSON.stringify(notes)); }
+      function render() {
+        listEl.innerHTML = '';
+        notes.forEach((n) => {
+          const b = document.createElement('button');
+          b.className = 'note-item' + (n.id === activeId ? ' active' : '');
+          b.textContent = n.title || 'Untitled';
+          b.onclick = () => { activeId = n.id; render(); };
+          listEl.appendChild(b);
+        });
+        const cur = notes.find((n) => n.id === activeId) || notes[0];
+        if (cur) { titleEl.value = cur.title; bodyEl.value = cur.body; }
+      }
+
+      titleEl.oninput = () => {
+        const cur = notes.find((n) => n.id === activeId);
+        if (cur) { cur.title = titleEl.value; save(); render(); }
+      };
+      bodyEl.oninput = () => {
+        const cur = notes.find((n) => n.id === activeId);
+        if (cur) { cur.body = bodyEl.value; save(); }
+      };
+      document.getElementById('add-note').onclick = () => {
+        const n = { id: String(Date.now()), title: 'Untitled Note', body: '' };
+        notes.unshift(n); activeId = n.id; save(); render();
+      };
+      document.getElementById('del-btn').onclick = () => {
+        if (notes.length <= 1) return;
+        notes = notes.filter((n) => n.id !== activeId);
+        activeId = notes[0].id; save(); render();
+      };
+      document.getElementById('export-btn').onclick = () => {
+        const cur = notes.find((n) => n.id === activeId);
+        if (!cur) return;
+        const blob = new Blob([cur.title + '\n\n' + cur.body], { type: 'text/plain' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = (cur.title || 'note') + '.txt';
+        a.click();
+      };
+      render();
+    </script>
+  </body>
+</html>

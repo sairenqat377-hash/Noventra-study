@@ -1,0 +1,12 @@
+{
+  "id": "granny",
+  "title": "Granny",
+  "category": "Horror",
+  "description": "Escape Granny's haunted house in 5 days without making a sound.",
+  "controls": "WASD / E / Space / Mouse",
+  "iframeUrl": "/games/granny/index.html",
+  "accentColor": "#991B1B",
+  "iconType": "granny",
+  "thumbnailUrl": "/src/assets/images/granny_logo_1796078375842.jpg",
+  "year": "2026"
+}

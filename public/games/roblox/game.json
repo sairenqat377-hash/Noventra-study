@@ -1,0 +1,12 @@
+{
+  "id": "roblox",
+  "title": "Roblox",
+  "section": "Games",
+  "category": "Cloud Gaming",
+  "description": "Play Roblox directly in your browser via cloud streaming — explore millions of player-made worlds without downloading.",
+  "controls": "WASD / Mouse / Space / CloudMoon Controls",
+  "iframeUrl": "https://web.cloudmoonapp.com/game/com.roblox.client/",
+  "accentColor": "#2563EB",
+  "iconType": "roblox",
+  "year": "2026"
+}

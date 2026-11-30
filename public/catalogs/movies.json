@@ -1,0 +1,26 @@
+{
+  "items": [
+    {
+      "id": "cinema-vault",
+      "title": "Noventra Cinema Vault",
+      "section": "Movies",
+      "category": "Streaming & Classics",
+      "description": "Browse curated public-domain films and open-source animated shorts in a theater player.",
+      "controls": "Click film to preview · Space to play/pause",
+      "iframeUrl": "/apps/cinema/index.html",
+      "accentColor": "#9333EA",
+      "iconType": "movie-vault"
+    },
+    {
+      "id": "movie-trivia",
+      "title": "Cinema Trivia",
+      "section": "Movies",
+      "category": "Film Quiz",
+      "description": "Test your knowledge of iconic directors, sci-fi classics, and cinema history.",
+      "controls": "Click an answer to score points",
+      "iframeUrl": "/apps/movie-trivia/index.html",
+      "accentColor": "#A855F7",
+      "iconType": "movie-trivia"
+    }
+  ]
+}

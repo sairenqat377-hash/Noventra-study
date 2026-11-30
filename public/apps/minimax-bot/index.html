@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Minimax Logic Arena</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+        background: #0f0a1a; color: #f3e8ff; min-height: 100vh;
+        display: flex; align-items: center; justify-content: center; padding: 20px;
+      }
+      .box {
+        width: 100%; max-width: 400px; background: #19102b; border: 1px solid #3b2663;
+        border-radius: 18px; padding: 22px; text-align: center;
+      }
+      h1 { font-size: 19px; margin-bottom: 4px; }
+      .sub { font-size: 12px; color: #c4b5fd; margin-bottom: 16px; }
+      .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
+      .cell {
+        aspect-ratio: 1; background: #23163d; border: 1px solid #4c2e82; border-radius: 12px;
+        font-size: 40px; font-weight: 800; color: #f3e8ff; cursor: pointer;
+      }
+      .cell:hover:not(:disabled) { background: #2e1d50; }
+      .cell.x { color: #c084fc; }
+      .cell.o { color: #38bdf8; }
+      .status { font-size: 14px; font-weight: 600; margin-bottom: 12px; min-height: 20px; }
+      .btn {
+        background: #7c3aed; color: #fff; border: none; border-radius: 999px;
+        padding: 9px 20px; font-size: 13px; font-weight: 600; cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="box">
+      <h1>Minimax Logic Arena</h1>
+      <p id="stats" class="sub">You are X · Unbeatable Minimax solver is O</p>
+      <div id="grid" class="grid"></div>
+      <div id="status" class="status">Your turn</div>
+      <button id="reset" class="btn" type="button">New Match</button>
+    </main>
+    <script>
+      const LINES = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+      let board = Array(9).fill('');
+      let over = false;
+      let evaluated = 0;
+      const gridEl = document.getElementById('grid');
+      const statusEl = document.getElementById('status');
+      const statsEl = document.getElementById('stats');
+
+      function winner(b) {
+        for (const [a, c, d] of LINES) if (b[a] && b[a] === b[c] && b[a] === b[d]) return b[a];
+        return b.every(Boolean) ? 'DRAW' : null;
+      }
+
+      function minimax(b, isMax, depth) {
+        evaluated++;
+        const w = winner(b);
+        if (w === 'O') return 10 - depth;
+        if (w === 'X') return depth - 10;
+        if (w === 'DRAW') return 0;
+
+        let best = isMax ? -Infinity : Infinity;
+        for (let i = 0; i < 9; i++) {
+          if (!b[i]) {
+            b[i] = isMax ? 'O' : 'X';
+            const val = minimax(b, !isMax, depth + 1);
+            b[i] = '';
+            best = isMax ? Math.max(best, val) : Math.min(best, val);
+          }
+        }
+        return best;
+      }
+
+      function botMove() {
+        evaluated = 0;
+        let bestVal = -Infinity, move = -1;
+        for (let i = 0; i < 9; i++) {
+          if (!board[i]) {
+            board[i] = 'O';
+            const val = minimax(board, false, 0);
+            board[i] = '';
+            if (val > bestVal) { bestVal = val; move = i; }
+          }
+        }
+        if (move !== -1) board[move] = 'O';
+        statsEl.textContent = `Minimax evaluated ${evaluated.toLocaleString()} game states`;
+      }
+
+      function render() {
+        gridEl.innerHTML = '';
+        board.forEach((v, i) => {
+          const btn = document.createElement('button');
+          btn.className = 'cell ' + v.toLowerCase();
+          btn.textContent = v;
+          btn.disabled = over || Boolean(v);
+          btn.onclick = () => {
+            if (over || board[i]) return;
+            board[i] = 'X';
+            let w = winner(board);
+            if (!w) { botMove(); w = winner(board); }
+            if (w) {
+              over = true;
+              statusEl.textContent = w === 'DRAW' ? 'Draw Match!' : w === 'O' ? 'Minimax Bot Wins' : 'You Win!';
+            } else {
+              statusEl.textContent = 'Your turn';
+            }
+            render();
+          };
+          gridEl.appendChild(btn);
+        });
+      }
+
+      document.getElementById('reset').onclick = () => {
+        board = Array(9).fill(''); over = false;
+        statusEl.textContent = 'Your turn';
+        statsEl.textContent = 'You are X · Unbeatable Minimax solver is O';
+        render();
+      };
+      render();
+    </script>
+  </body>
+</html>

@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en-us">
+<head>
+    <title>Granny Original</title>
+    <meta charset="utf-8">
+    <meta name="robots" content="noindex, nofollow">
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/bubbls/granny@212c543a85b243c4a0b92211f557e760d83d2292/TemplateData/style.css">
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background: #120B21 url('/src/assets/images/granny_logo_1796078375842.jpg') no-repeat center center fixed;
+            background-size: cover;
+            font-family: system-ui, -apple-system, sans-serif;
+        }
+        #unity-container {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            left: 0;
+            top: 0;
+        }
+        #unity-loading-bar {
+            position: absolute;
+            bottom: 14%;
+            left: 50%;
+            transform: translateX(-50%);
+            width: min(400px, 82vw);
+            height: 22px;
+            background: rgba(18, 11, 33, 0.85);
+            border: 2px solid #C084FC;
+            border-radius: 999px;
+            display: block;
+            overflow: hidden;
+            box-shadow: 0 8px 28px rgba(0, 0, 0, 0.65);
+        }
+        #unity-loading-status {
+            position: absolute;
+            bottom: calc(14% + 32px);
+            left: 50%;
+            transform: translateX(-50%);
+            color: #F3E8FF;
+            font-size: 13px;
+            font-weight: 600;
+            text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+            white-space: nowrap;
+        }
+        #unity-progress-bar-empty {
+            width: 100%;
+            height: 100%;
+            position: relative;
+        }
+        #unity-progress-bar-full {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 0%;
+            height: 100%;
+            background: linear-gradient(90deg, #9333EA, #DC2626);
+            border-radius: 999px;
+            transition: width 0.25s ease;
+        }
+        #unity-warning {
+            position: absolute;
+            left: 50%;
+            top: 5%;
+            transform: translateX(-50%);
+            background: #1E1433;
+            color: #F3E8FF;
+            padding: 10px 14px;
+            display: none;
+            border: 1px solid #7C3AED;
+            border-radius: 10px;
+            font-size: 13px;
+            z-index: 20;
+        }
+    </style>
+</head>
+<body>
+    <div id="unity-container">
+        <canvas id="unity-canvas" style="position: absolute; width: 100%; height: 100%"></canvas>
+        <div id="unity-loading-status">Loading Granny assets...</div>
+        <div id="unity-loading-bar">
+            <div id="unity-progress-bar-empty">
+                <div id="unity-progress-bar-full"></div>
+            </div>
+        </div>
+        <div id="unity-warning"></div>
+    </div>
+    <script>
+        var REPO_BASE = "https://cdn.jsdelivr.net/gh/bubbls/granny@212c543a85b243c4a0b92211f557e760d83d2292";
+        var buildUrl = REPO_BASE + "/Build";
+        var loaderUrl = buildUrl + "/Granny.loader.js";
+
+        var container = document.querySelector("#unity-container");
+        var canvas = document.querySelector("#unity-canvas");
+        var loadingBar = document.querySelector("#unity-loading-bar");
+        var loadingStatus = document.querySelector("#unity-loading-status");
+        var progressBarFull = document.querySelector("#unity-progress-bar-full");
+        var warningBanner = document.querySelector("#unity-warning");
+
+        var myGameInstance = null;
+        window.myGameInstance = null;
+
+        window.YaGames = {
+            init: function() {
+                var deviceType = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ? 'mobile' : 'desktop';
+                var sdkObj = {
+                    deviceInfo: {
+                        type: deviceType,
+                        isMobile: function() { return deviceType === 'mobile'; },
+                        isDesktop: function() { return deviceType === 'desktop'; },
+                        isTablet: function() { return false; },
+                        isTV: function() { return false; }
+                    },
+                    adv: {
+                        showFullscreenAdv: function(opts) {
+                            if (opts && opts.callbacks) {
+                                if (typeof opts.callbacks.onOpen === 'function') opts.callbacks.onOpen();
+                                if (typeof opts.callbacks.onClose === 'function') setTimeout(function() { opts.callbacks.onClose(false); }, 0);
+                            }
+                        },
+                        showRewardedVideo: function(opts) {
+                            if (opts && opts.callbacks) {
+                                if (typeof opts.callbacks.onOpen === 'function') opts.callbacks.onOpen();
+                                if (typeof opts.callbacks.onRewarded === 'function') opts.callbacks.onRewarded();
+                                if (typeof opts.callbacks.onClose === 'function') setTimeout(function() { opts.callbacks.onClose(); }, 0);
+                            }
+                        }
+                    },
+                    features: {
+                        LoadingAPI: { ready: function() {} },
+                        GameplayAPI: { start: function() {}, stop: function() {} }
+                    }
+                };
+                if (window.myGameInstance) {
+                    return Promise.resolve(sdkObj);
+                }
+                return new Promise(function(resolve) {
+                    var tries = 0;
+                    function check() {
+                        if (window.myGameInstance || tries++ > 120) {
+                            resolve(sdkObj);
+                        } else {
+                            setTimeout(check, 50);
+                        }
+                    }
+                    setTimeout(check, 0);
+                });
+            }
+        };
+
+        function unityShowBanner(msg, type) {
+            function updateBannerVisibility() {
+                warningBanner.style.display = warningBanner.children.length ? 'block' : 'none';
+            }
+            var div = document.createElement('div');
+            div.textContent = msg;
+            warningBanner.appendChild(div);
+            if (type === 'error') {
+                div.style.color = '#FCA5A5';
+            } else if (type === 'warning') {
+                div.style.color = '#FDE047';
+                setTimeout(function() {
+                    if (div.parentNode === warningBanner) warningBanner.removeChild(div);
+                    updateBannerVisibility();
+                }, 5000);
+            }
+            updateBannerVisibility();
+        }
+
+        async function mergeUnityWebFiles(baseUrl, filePrefix, totalParts, extension, onPartDone) {
+            const buffers = [];
+            for (let i = 1; i <= totalParts; i++) {
+                const url = `${baseUrl}/${filePrefix}_part${i}.${extension}`;
+                const response = await fetch(url);
+                if (!response.ok) {
+                    throw new Error(`Failed to load part: ${url}`);
+                }
+                const buffer = await response.arrayBuffer();
+                buffers.push(buffer);
+                if (onPartDone) onPartDone(i, totalParts);
+            }
+
+            const totalLength = buffers.reduce((acc, buffer) => acc + buffer.byteLength, 0);
+            const combinedBuffer = new Uint8Array(totalLength);
+            let offset = 0;
+
+            buffers.forEach((buffer) => {
+                combinedBuffer.set(new Uint8Array(buffer), offset);
+                offset += buffer.byteLength;
+            });
+
+            return combinedBuffer;
+        }
+
+        async function initializeGame() {
+            try {
+                loadingStatus.textContent = "Downloading Granny data (1/2)...";
+                const dataBuffer = await mergeUnityWebFiles(buildUrl, "Granny", 2, "data", function(part, total) {
+                    progressBarFull.style.width = `${(part / (total * 2)) * 45}%`;
+                    loadingStatus.textContent = `Downloading Granny data (${part}/${total})...`;
+                });
+
+                loadingStatus.textContent = "Downloading Granny engine (1/2)...";
+                const wasmBuffer = await mergeUnityWebFiles(buildUrl, "Granny", 2, "wasm", function(part, total) {
+                    progressBarFull.style.width = `${45 + (part / total) * 35}%`;
+                    loadingStatus.textContent = `Downloading Granny engine (${part}/${total})...`;
+                });
+
+                const dataBlobUrl = URL.createObjectURL(new Blob([dataBuffer], { type: "application/octet-stream" }));
+                const wasmBlobUrl = URL.createObjectURL(new Blob([wasmBuffer], { type: "application/octet-stream" }));
+
+                var config = {
+                    dataUrl: dataBlobUrl,
+                    frameworkUrl: buildUrl + "/Granny.framework.js",
+                    codeUrl: wasmBlobUrl,
+                    streamingAssetsUrl: REPO_BASE + "/StreamingAssets",
+                    companyName: "Anastasia Kazantseva",
+                    productName: "Granny",
+                    productVersion: "1.0",
+                    showBanner: unityShowBanner,
+                };
+
+                loadingStatus.textContent = "Starting Granny...";
+                var script = document.createElement("script");
+                script.src = loaderUrl;
+                script.onload = () => {
+                    createUnityInstance(canvas, config, (progress) => {
+                        progressBarFull.style.width = `${80 + progress * 20}%`;
+                    }).then((unityInstance) => {
+                        myGameInstance = unityInstance;
+                        window.myGameInstance = unityInstance;
+                        loadingBar.style.display = "none";
+                        loadingStatus.style.display = "none";
+                    }).catch((message) => {
+                        unityShowBanner(String(message), 'error');
+                    });
+                };
+                script.onerror = () => {
+                    unityShowBanner("Unable to load Granny Unity loader.", 'error');
+                };
+
+                document.body.appendChild(script);
+            } catch (error) {
+                console.error("Game initialization failed:", error);
+                loadingStatus.textContent = "Failed to load Granny assets.";
+                unityShowBanner(error && error.message ? error.message : "Game initialization failed.", 'error');
+            }
+        }
+
+        initializeGame();
+    </script>
+</body>
+</html>

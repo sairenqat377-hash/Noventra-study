@@ -1,0 +1,48 @@
+{
+  "items": [
+    {
+      "id": "calculator",
+      "title": "Scientific Calculator",
+      "section": "Apps",
+      "category": "Utility",
+      "description": "Fast keyboard-ready calculator with trig functions, powers, and calculation history.",
+      "controls": "Keyboard numbers/operators or click buttons",
+      "iframeUrl": "/apps/calculator/index.html",
+      "accentColor": "#7C3AED",
+      "iconType": "app-calc"
+    },
+    {
+      "id": "notes-pad",
+      "title": "Noventra Notes",
+      "section": "Apps",
+      "category": "Productivity",
+      "description": "Multi-note scratchpad saved automatically in your browser with instant search and download.",
+      "controls": "Type to auto-save · New Note / Export",
+      "iframeUrl": "/apps/notes/index.html",
+      "accentColor": "#8B5CF6",
+      "iconType": "app-notes"
+    },
+    {
+      "id": "focus-timer",
+      "title": "Focus Timer",
+      "section": "Apps",
+      "category": "Productivity",
+      "description": "Pomodoro study timer and stopwatch with gentle chime alerts.",
+      "controls": "Start, Pause, or Switch Preset",
+      "iframeUrl": "/apps/timer/index.html",
+      "accentColor": "#6D28D9",
+      "iconType": "app-timer"
+    },
+    {
+      "id": "synth-pad",
+      "title": "Beat Synth Pad",
+      "section": "Apps",
+      "category": "Music",
+      "description": "Playable 16-pad browser synthesizer and drum grid powered by Web Audio.",
+      "controls": "Click pads or press Q/W/E/R/A/S/D/F",
+      "iframeUrl": "/apps/synth/index.html",
+      "accentColor": "#C026D3",
+      "iconType": "app-synth"
+    }
+  ]
+}

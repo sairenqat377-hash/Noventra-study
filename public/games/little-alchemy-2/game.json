@@ -1,0 +1,11 @@
+{
+  "id": "little-alchemy-2",
+  "title": "Little Alchemy 2",
+  "category": "Puzzle",
+  "description": "Combine elements from air, water, fire, and earth to discover hundreds of items.",
+  "controls": "Mouse / Drag & Drop",
+  "iframeUrl": "https://littlealchemy2.com/",
+  "accentColor": "#A855F7",
+  "iconType": "alchemy",
+  "year": "2026"
+}

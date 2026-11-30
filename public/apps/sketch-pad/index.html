@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Manga Sketch Pad</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+        background: #0f0a1a; color: #f3e8ff; min-height: 100vh;
+        display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 16px; gap: 12px;
+      }
+      .bar {
+        display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+        background: #19102b; border: 1px solid #3b2663; border-radius: 999px; padding: 8px 16px;
+      }
+      .swatch { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #fff; cursor: pointer; }
+      canvas {
+        background: #ffffff; border-radius: 14px; border: 2px solid #7c3aed;
+        cursor: crosshair; max-width: 100%; touch-action: none;
+      }
+      .btn {
+        background: #7c3aed; color: #fff; border: none; border-radius: 999px;
+        padding: 6px 14px; font-size: 12px; font-weight: 600; cursor: pointer;
+      }
+      .sec { background: #261842; border: 1px solid #4c2e82; }
+    </style>
+  </head>
+  <body>
+    <div class="bar">
+      <button class="swatch" style="background:#111827;" data-c="#111827" type="button" aria-label="Ink"></button>
+      <button class="swatch" style="background:#7c3aed;" data-c="#7c3aed" type="button" aria-label="Purple"></button>
+      <button class="swatch" style="background:#db2777;" data-c="#db2777" type="button" aria-label="Pink"></button>
+      <button class="swatch" style="background:#2563eb;" data-c="#2563eb" type="button" aria-label="Blue"></button>
+      <button class="swatch" style="background:#ffffff;" data-c="#ffffff" type="button" aria-label="Eraser"></button>
+      <label style="font-size:12px;">Size <input id="size" type="range" min="2" max="24" value="5" /></label>
+      <button id="clear" class="btn sec" type="button">Clear</button>
+      <button id="save" class="btn" type="button">Download PNG</button>
+    </div>
+    <canvas id="pad" width="760" height="460"></canvas>
+    <script>
+      const canvas = document.getElementById('pad');
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      let drawing = false;
+      let color = '#111827';
+      const sizeEl = document.getElementById('size');
+
+      function pos(e) {
+        const r = canvas.getBoundingClientRect();
+        return [(e.clientX - r.left) * (canvas.width / r.width), (e.clientY - r.top) * (canvas.height / r.height)];
+      }
+      canvas.onpointerdown = (e) => {
+        drawing = true;
+        const [x, y] = pos(e);
+        ctx.beginPath(); ctx.moveTo(x, y);
+      };
+      canvas.onpointermove = (e) => {
+        if (!drawing) return;
+        const [x, y] = pos(e);
+        ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        ctx.strokeStyle = color; ctx.lineWidth = Number(sizeEl.value);
+        ctx.lineTo(x, y); ctx.stroke();
+      };
+      window.onpointerup = () => { drawing = false; };
+      document.querySelectorAll('.swatch').forEach((s) => { s.onclick = () => { color = s.dataset.c; }; });
+      document.getElementById('clear').onclick = () => {
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      };
+      document.getElementById('save').onclick = () => {
+        const a = document.createElement('a');
+        a.href = canvas.toDataURL('image/png');
+        a.download = 'noventra-sketch.png';
+        a.click();
+      };
+    </script>
+  </body>
+</html>

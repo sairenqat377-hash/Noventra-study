@@ -1,0 +1,11 @@
+{
+  "id": "shell-shockers",
+  "title": "Shell Shockers",
+  "category": "Shooter",
+  "description": "Crack rivals in this multiplayer 3D egg shooter arena.",
+  "controls": "WASD / Mouse / Space / E",
+  "iframeUrl": "https://shellshock.io/",
+  "accentColor": "#EAB308",
+  "iconType": "shell-shockers",
+  "year": "2026"
+}

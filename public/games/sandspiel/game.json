@@ -1,0 +1,11 @@
+{
+  "id": "sandspiel",
+  "title": "Sandspiel",
+  "category": "Sandbox",
+  "description": "Creative falling-sand physics simulator with fire, water, acid, plants, and gunpowder.",
+  "controls": "Mouse / Touch",
+  "iframeUrl": "https://sandspiel.club/",
+  "accentColor": "#F97316",
+  "iconType": "sandspiel",
+  "year": "2026"
+}

@@ -15,7 +15,10 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Globe,
+  User,
+  Sparkles,
 } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { BrowserTab, GameEntry, NavSection, SearchEngine } from './types/game';
 import { GameArtwork } from './components/GameArtwork';
 import { NewTabPage } from './components/NewTabPage';
@@ -74,7 +77,7 @@ function parseTabRoute(url: string):
 
   if (url.startsWith('noventra://section/')) {
     const sec = url.slice('noventra://section/'.length) as NavSection;
-    if (sec === 'Games' || sec === 'Movies' || sec === 'Apps' || sec === 'Anime' || sec === 'AI') {
+    if (sec === 'Games' || sec === 'AI') {
       return { type: 'newtab', section: sec };
     }
   }
@@ -160,9 +163,29 @@ export default function App() {
 
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [pendingDeleteItem, setPendingDeleteItem] = useState<GameEntry | null>(null);
+  const [creatorOpen, setCreatorOpen] = useState(false);
+  const creatorMenuRef = useRef<HTMLDivElement>(null);
 
   const [isFullscreen, setIsFullscreen] = useState(false);
   const viewportContainerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!creatorOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (creatorMenuRef.current && !creatorMenuRef.current.contains(e.target as Node)) {
+        setCreatorOpen(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setCreatorOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [creatorOpen]);
 
   useEffect(() => {
     if (!activeTabId && tabs.length > 0) {
@@ -424,7 +447,9 @@ export default function App() {
       return;
     }
 
-    const secMatch = SIDEBAR_SECTIONS.find((s) => s.toLowerCase() === raw.toLowerCase());
+    const secMatch = (['Games', 'AI'] as const).find(
+      (s) => s.toLowerCase() === raw.toLowerCase()
+    );
     if (secMatch) {
       selectSection(secMatch);
       return;
@@ -740,6 +765,82 @@ export default function App() {
           >
             {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
+
+          {/* Top-Right Profile / Creator Button */}
+          <div ref={creatorMenuRef} className="relative ml-0.5">
+            <motion.button
+              type="button"
+              whileHover={{ scale: 1.07 }}
+              whileTap={{ scale: 0.94 }}
+              onClick={() => setCreatorOpen((v) => !v)}
+              title="Noventra Creator"
+              aria-label="Open creator credits"
+              aria-expanded={creatorOpen}
+              className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-[#8B5CF6] to-[#5B21B6] text-white shadow-sm ring-2 ring-[#DDD6FE] transition-shadow hover:shadow-md dark:ring-[#4C2E82]"
+            >
+              <User className="h-4 w-4" />
+            </motion.button>
+
+            <AnimatePresence>
+              {creatorOpen && (
+                <motion.div
+                  role="dialog"
+                  aria-label="Creator Credits"
+                  initial={{ opacity: 0, y: -10, scale: 0.92 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -8, scale: 0.94 }}
+                  transition={{ type: 'spring', stiffness: 420, damping: 28 }}
+                  className="absolute right-0 z-50 mt-2.5 w-72 overflow-hidden rounded-3xl border border-[#D8B4FE] bg-white/95 p-5 text-[#1E1033] shadow-[0_20px_50px_rgba(88,28,135,0.28)] backdrop-blur-xl dark:border-[#5B3D99] dark:bg-[#1B1130]/95 dark:text-[#F3E8FF] dark:shadow-[0_20px_50px_rgba(0,0,0,0.6)]"
+                >
+                  <motion.div
+                    aria-hidden="true"
+                    animate={{ x: ['-30%', '130%'] }}
+                    transition={{ repeat: Infinity, duration: 3.2, ease: 'easeInOut' }}
+                    className="pointer-events-none absolute top-0 left-0 h-1 w-1/2 rounded-full bg-gradient-to-r from-transparent via-[#A855F7] to-transparent opacity-90"
+                  />
+
+                  <button
+                    type="button"
+                    onClick={() => setCreatorOpen(false)}
+                    aria-label="Close credits"
+                    className="absolute top-3 right-3 flex h-7 w-7 items-center justify-center rounded-full text-[#6B5B8A] transition-colors hover:bg-[#F3E8FF] hover:text-[#2E1065] dark:text-[#C4B5FD] dark:hover:bg-[#2E1D50] dark:hover:text-white"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+
+                  <div className="flex flex-col items-center text-center">
+                    <motion.div
+                      initial={{ rotate: -12, scale: 0.8 }}
+                      animate={{ rotate: 0, scale: 1 }}
+                      transition={{ type: 'spring', stiffness: 360, damping: 18, delay: 0.05 }}
+                      className="relative mb-3 flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-[#A855F7] via-[#7C3AED] to-[#4C1D95] text-white shadow-lg shadow-[#7C3AED]/30"
+                    >
+                      <motion.span
+                        animate={{ scale: [1, 1.12, 1], opacity: [0.45, 0.15, 0.45] }}
+                        transition={{ repeat: Infinity, duration: 2.4, ease: 'easeInOut' }}
+                        className="absolute inset-0 rounded-2xl ring-2 ring-[#C084FC]"
+                      />
+                      <User className="h-8 w-8" />
+                    </motion.div>
+
+                    <div className="inline-flex items-center gap-1.5 rounded-full bg-[#F3E8FF] px-3 py-1 text-[10px] font-bold tracking-wider text-[#6D28D9] uppercase dark:bg-[#2E1D50] dark:text-[#D8B4FE]">
+                      <Sparkles className="h-3 w-3" />
+                      Noventra
+                    </div>
+
+                    <motion.p
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: 0.12, duration: 0.25 }}
+                      className="mt-3 text-base font-extrabold tracking-tight text-[#2E1065] dark:text-white"
+                    >
+                      Made by: Mohamad(XR7X)
+                    </motion.p>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
         </div>
       </div>
 
@@ -852,14 +953,18 @@ export default function App() {
 
                   <button
                     type="button"
-                    onClick={() => selectSection(sec)}
-                    title={isSoonSection ? `${sec} (SOON)` : sec}
-                    aria-current={isSelected ? 'page' : undefined}
+                    disabled={isSoonSection}
+                    aria-disabled={isSoonSection}
+                    onClick={() => {
+                      if (!isSoonSection) selectSection(sec);
+                    }}
+                    title={isSoonSection ? `${sec} (Coming Soon)` : sec}
+                    aria-current={!isSoonSection && isSelected ? 'page' : undefined}
                     className={`flex items-center gap-3 rounded-full px-3 py-2 text-[13px] font-semibold transition-colors ${
-                      isSelected
-                        ? 'bg-[#6D28D9] text-white shadow-sm'
-                        : isSoonSection
-                          ? 'bg-transparent text-[#2E1065]/75 hover:bg-[#EDE9FE] dark:text-[#F3E8FF]/75 dark:hover:bg-[#2B1B4A]'
+                      isSoonSection
+                        ? 'cursor-not-allowed bg-transparent text-[#2E1065]/45 opacity-60 dark:text-[#F3E8FF]/45'
+                        : isSelected
+                          ? 'bg-[#6D28D9] text-white shadow-sm'
                           : 'bg-transparent text-[#2E1065] hover:bg-[#EDE9FE] dark:text-[#F3E8FF] dark:hover:bg-[#2B1B4A]'
                     } ${sidebarCollapsed ? 'justify-center px-0' : ''}`}
                   >

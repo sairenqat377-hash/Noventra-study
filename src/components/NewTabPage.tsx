@@ -185,11 +185,18 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                         key={sec}
                         type="button"
                         role="menuitem"
+                        disabled={isSoon}
+                        aria-disabled={isSoon}
                         onClick={() => {
+                          if (isSoon) return;
                           setAppsMenuOpen(false);
                           onSelectSection(sec);
                         }}
-                        className="relative flex flex-col items-center gap-1.5 rounded-2xl p-3 text-xs font-medium text-[#2E1065] transition-colors hover:bg-[#F3E8FF] dark:text-[#F3E8FF] dark:hover:bg-[#2E1D50]"
+                        className={`relative flex flex-col items-center gap-1.5 rounded-2xl p-3 text-xs font-medium transition-colors ${
+                          isSoon
+                            ? 'cursor-not-allowed text-[#2E1065]/45 opacity-55 dark:text-[#F3E8FF]/45'
+                            : 'text-[#2E1065] hover:bg-[#F3E8FF] dark:text-[#F3E8FF] dark:hover:bg-[#2E1D50]'
+                        }`}
                       >
                         {isSoon && (
                           <span className="absolute top-1.5 right-1.5 text-[8px] font-extrabold tracking-wider text-[#7C3AED] uppercase dark:text-[#C084FC]">

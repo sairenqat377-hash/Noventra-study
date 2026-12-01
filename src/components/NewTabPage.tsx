@@ -453,34 +453,63 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
             <section className="mt-6 grid grid-cols-1 gap-5 pb-10 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {filteredItems.map((game) => {
                 const isBookmarked = bookmarkedIds.includes(game.id);
+                const isExternal = Boolean(game.externalLaunch);
                 return (
                   <article
                     key={game.id}
                     className="group flex flex-col overflow-hidden rounded-2xl border border-[#DDD6FE] bg-white/92 shadow-sm backdrop-blur-sm transition-all duration-150 hover:border-[#8B5CF6] hover:shadow-lg dark:border-[#3B2663] dark:bg-[#1C1230]/92 dark:hover:border-[#A855F7]"
                   >
-                    <button
-                      type="button"
-                      onClick={() => onOpenGame(game, false)}
-                      className="relative aspect-[16/10] w-full overflow-hidden border-b border-[#EDE9FE] text-left dark:border-[#321F54]"
-                    >
-                      <GameArtwork
-                        iconType={game.iconType}
-                        accentColor={game.accentColor}
-                        title={game.title}
-                        variant="card"
-                        thumbnailUrl={game.thumbnailUrl}
-                      />
-                    </button>
+                    {isExternal ? (
+                      <a
+                        href={game.iframeUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="relative aspect-[16/10] w-full overflow-hidden border-b border-[#EDE9FE] text-left dark:border-[#321F54]"
+                      >
+                        <GameArtwork
+                          iconType={game.iconType}
+                          accentColor={game.accentColor}
+                          title={game.title}
+                          variant="card"
+                          thumbnailUrl={game.thumbnailUrl}
+                        />
+                      </a>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => onOpenGame(game, false)}
+                        className="relative aspect-[16/10] w-full overflow-hidden border-b border-[#EDE9FE] text-left dark:border-[#321F54]"
+                      >
+                        <GameArtwork
+                          iconType={game.iconType}
+                          accentColor={game.accentColor}
+                          title={game.title}
+                          variant="card"
+                          thumbnailUrl={game.thumbnailUrl}
+                        />
+                      </button>
+                    )}
 
                     <div className="flex flex-1 flex-col p-4">
                       <div className="flex items-start justify-between gap-2">
-                        <button
-                          type="button"
-                          onClick={() => onOpenGame(game, false)}
-                          className="text-left text-[15px] font-semibold hover:text-[#7C3AED] dark:hover:text-[#C084FC]"
-                        >
-                          {game.title}
-                        </button>
+                        {isExternal ? (
+                          <a
+                            href={game.iframeUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-left text-[15px] font-semibold hover:text-[#7C3AED] dark:hover:text-[#C084FC]"
+                          >
+                            {game.title}
+                          </a>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => onOpenGame(game, false)}
+                            className="text-left text-[15px] font-semibold hover:text-[#7C3AED] dark:hover:text-[#C084FC]"
+                          >
+                            {game.title}
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => onToggleBookmark(game.id)}
@@ -508,20 +537,32 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                       </p>
 
                       <div className="mt-4 flex items-center justify-between gap-2 pt-2">
-                        <button
-                          type="button"
-                          onClick={() => onOpenGame(game, false)}
-                          className="rounded-full bg-[#7C3AED] px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#6D28D9]"
-                        >
-                          Open
-                        </button>
+                        {isExternal ? (
+                          <a
+                            href={game.iframeUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 rounded-full bg-[#7C3AED] px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#6D28D9]"
+                          >
+                            Open
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => onOpenGame(game, false)}
+                            className="rounded-full bg-[#7C3AED] px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#6D28D9]"
+                          >
+                            Open
+                          </button>
+                        )}
 
                         <div className="flex items-center gap-1">
                           <button
                             type="button"
-                            onClick={() => onOpenGame(game, true)}
-                            title="Open in new tab"
-                            aria-label={`Open ${game.title} in new tab`}
+                            onClick={() => onOpenGame(game, !isExternal)}
+                            title={isExternal ? 'Open details in Noventra tab' : 'Open in new tab'}
+                            aria-label={isExternal ? `Open ${game.title} details` : `Open ${game.title} in new tab`}
                             className="rounded-md p-1.5 text-[#6B5B8A] hover:bg-[#F3E8FF] hover:text-[#2E1065] dark:text-[#C4B5FD] dark:hover:bg-[#322056] dark:hover:text-white"
                           >
                             <ExternalLink className="h-3.5 w-3.5" />

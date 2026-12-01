@@ -90,6 +90,13 @@ function looksLikeWebUrl(input: string): string | null {
   return null;
 }
 
+function resolveAppUrl(rawUrl: string): string {
+  if (!rawUrl || !rawUrl.startsWith('/') || rawUrl.startsWith('//')) return rawUrl;
+  const base = import.meta.env.BASE_URL || './';
+  const normalizedBase = base.endsWith('/') ? base : `${base}/`;
+  return `${normalizedBase}${rawUrl.slice(1)}`;
+}
+
 export default function App() {
   const [builtInItems, setBuiltInItems] = useState<GameEntry[]>([]);
   const [customItems, setCustomItems] = useState<GameEntry[]>(() => {
@@ -195,16 +202,22 @@ export default function App() {
     async function loadAllCatalogs() {
       try {
         setLoading(true);
-        const gameCatalogRes = await fetch('/games/catalog.json');
+        const gameCatalogRes = await fetch(resolveAppUrl('/games/catalog.json'));
         if (!gameCatalogRes.ok) throw new Error('Failed to load game catalog');
         const gameCatalog: { games: string[] } = await gameCatalogRes.json();
 
         const loadedGames = await Promise.all(
           gameCatalog.games.map(async (jsonPath) => {
-            const r = await fetch(jsonPath);
+            const r = await fetch(resolveAppUrl(jsonPath));
             if (!r.ok) throw new Error(`Failed to load ${jsonPath}`);
             const data: GameEntry = await r.json();
-            return { ...data, section: 'Games' as const, jsonPath };
+            return {
+              ...data,
+              iframeUrl: resolveAppUrl(data.iframeUrl),
+              thumbnailUrl: data.thumbnailUrl ? resolveAppUrl(data.thumbnailUrl) : undefined,
+              section: 'Games' as const,
+              jsonPath,
+            };
           })
         );
 
@@ -216,10 +229,15 @@ export default function App() {
         ];
         const sectionResults = await Promise.all(
           sectionFiles.map(async (path) => {
-            const r = await fetch(path);
+            const r = await fetch(resolveAppUrl(path));
             if (!r.ok) return [];
             const data: { items?: GameEntry[] } = await r.json();
-            return (data.items || []).map((item) => ({ ...item, jsonPath: path }));
+            return (data.items || []).map((item) => ({
+              ...item,
+              iframeUrl: resolveAppUrl(item.iframeUrl),
+              thumbnailUrl: item.thumbnailUrl ? resolveAppUrl(item.thumbnailUrl) : undefined,
+              jsonPath: path,
+            }));
           })
         );
 

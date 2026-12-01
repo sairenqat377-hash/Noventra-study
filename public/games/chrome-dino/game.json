@@ -1,0 +1,12 @@
+{
+  "id": "chrome-dino",
+  "title": "Chrome Dino",
+  "category": "Runner",
+  "description": "Classic endless desert T-Rex runner—leap over cacti and duck under pterodactyls.",
+  "controls": "Space / Up / Down Arrow",
+  "iframeUrl": "https://chromedino.com/",
+  "accentColor": "#475569",
+  "iconType": "dino",
+  "year": "2026",
+  "thumbnailUrl": "/logos/chrome-dino.png"
+}

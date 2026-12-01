@@ -1,0 +1,12 @@
+{
+  "id": "basketball-stars",
+  "title": "Basketball Stars",
+  "category": "Sports",
+  "description": "Pull off dunks, three-pointers, and special moves in 1v1 and 2v2 arcade basketball.",
+  "controls": "WASD / Arrow Keys / X / Z",
+  "iframeUrl": "https://ubg98.github.io/BasketballStars/",
+  "accentColor": "#EA580C",
+  "iconType": "basketball",
+  "year": "2026",
+  "thumbnailUrl": "/logos/basketball-stars.jpg"
+}

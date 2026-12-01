@@ -1,0 +1,12 @@
+{
+  "id": "bloxd-io",
+  "title": "Bloxd.io",
+  "category": "Sandbox",
+  "description": "Multiplayer voxel world with BedWars, SkyWars, Parkour, and Survival modes.",
+  "controls": "WASD / Mouse / Space / Shift",
+  "iframeUrl": "https://bloxd.io/",
+  "accentColor": "#22C55E",
+  "iconType": "bloxd",
+  "year": "2026",
+  "thumbnailUrl": "/logos/bloxd-io.jpg"
+}

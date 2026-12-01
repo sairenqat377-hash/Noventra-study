@@ -9,7 +9,8 @@
       "controls": "Click film to preview · Space to play/pause",
       "iframeUrl": "/apps/cinema/index.html",
       "accentColor": "#9333EA",
-      "iconType": "movie-vault"
+      "iconType": "movie-vault",
+      "thumbnailUrl": "/logos/cinema-vault.svg"
     },
     {
       "id": "movie-trivia",
@@ -20,7 +21,8 @@
       "controls": "Click an answer to score points",
       "iframeUrl": "/apps/movie-trivia/index.html",
       "accentColor": "#A855F7",
-      "iconType": "movie-trivia"
+      "iconType": "movie-trivia",
+      "thumbnailUrl": "/logos/movie-trivia.svg"
     }
   ]
 }

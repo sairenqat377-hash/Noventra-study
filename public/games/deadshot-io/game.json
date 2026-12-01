@@ -1,0 +1,12 @@
+{
+  "id": "deadshot-io",
+  "title": "Deadshot.io",
+  "category": "Shooter",
+  "description": "Crisp browser arena FPS with sliding, ADS aiming, and custom rooms.",
+  "controls": "WASD / Mouse / Shift / Space",
+  "iframeUrl": "https://deadshot.io/",
+  "accentColor": "#E11D48",
+  "iconType": "deadshot",
+  "year": "2026",
+  "thumbnailUrl": "/logos/deadshot-io.png"
+}

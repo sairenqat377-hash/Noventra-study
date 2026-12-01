@@ -1,0 +1,12 @@
+{
+  "id": "geometry-dash",
+  "title": "Geometry Dash",
+  "category": "Rhythm",
+  "description": "Jump and fly your way through rhythm-synced spike obstacles and neon stages.",
+  "controls": "Space / Click / Up Arrow",
+  "iframeUrl": "https://ubg98.github.io/GeometryDash/",
+  "accentColor": "#22C55E",
+  "iconType": "geometry-dash",
+  "year": "2026",
+  "thumbnailUrl": "/logos/geometry-dash.jpg"
+}

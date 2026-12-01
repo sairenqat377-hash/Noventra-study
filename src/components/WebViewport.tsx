@@ -1,9 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { ExternalLink, RotateCw, Globe } from 'lucide-react';
+import { ExternalLink, RotateCw, Globe, ShieldCheck } from 'lucide-react';
+import { UnblockerSettings } from '../types/game';
+import { buildProxyEndpoint } from '../utils/unblocker';
 
 interface WebViewportProps {
   url: string;
   reloadKey: number;
+  unblockerSettings: UnblockerSettings;
+  backendAvailable: boolean;
   onNavigateUrl: (nextUrl: string) => void;
   onReload: () => void;
 }
@@ -11,10 +15,18 @@ interface WebViewportProps {
 export const WebViewport: React.FC<WebViewportProps> = ({
   url,
   reloadKey,
+  unblockerSettings,
+  backendAvailable,
   onNavigateUrl,
   onReload,
 }) => {
-  const [mode, setMode] = useState<'reader' | 'direct'>('reader');
+  const proxyUrl = buildProxyEndpoint(url, unblockerSettings, backendAvailable);
+  const canUseProxy = unblockerSettings.enabled && Boolean(proxyUrl);
+  const [mode, setMode] = useState<'reader' | 'direct'>(canUseProxy ? 'reader' : 'direct');
+
+  useEffect(() => {
+    setMode(canUseProxy ? 'reader' : 'direct');
+  }, [canUseProxy, url]);
 
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
@@ -32,42 +44,48 @@ export const WebViewport: React.FC<WebViewportProps> = ({
     return () => window.removeEventListener('message', onMessage);
   }, [onNavigateUrl]);
 
-  const iframeSrc =
-    mode === 'reader' ? `/api/web?url=${encodeURIComponent(url)}` : url;
+  const iframeSrc = mode === 'reader' && proxyUrl ? proxyUrl : url;
 
   return (
     <div className="flex h-full w-full flex-col bg-[#F5F0FF] dark:bg-[#130C21]">
-      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[#DDD6FE] bg-white px-4 py-2 text-xs dark:border-[#3B2663] dark:bg-[#1E1433]">
+      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[#E4DDF8] bg-white px-4 py-2 text-xs dark:border-[#2F214F] dark:bg-[#1C1330]">
         <div className="flex min-w-0 items-center gap-2 text-[#5B4B7A] dark:text-[#C4B5FD]">
-          <Globe className="h-3.5 w-3.5 shrink-0 text-[#7C3AED] dark:text-[#C084FC]" />
+          {mode === 'reader' && proxyUrl ? (
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#16A34A] dark:text-[#4ADE80]" />
+          ) : (
+            <Globe className="h-3.5 w-3.5 shrink-0 text-[#7C3AED] dark:text-[#C084FC]" />
+          )}
           <span className="truncate font-mono text-[11px]">{url}</span>
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
-          <div className="flex items-center rounded-lg bg-[#F3E8FF] p-0.5 dark:bg-[#120B21]">
-            <button
-              type="button"
-              onClick={() => setMode('reader')}
-              className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                mode === 'reader'
-                  ? 'bg-[#7C3AED] text-white'
-                  : 'text-[#5B4B7A] hover:text-[#1E1033] dark:text-[#C4B5FD] dark:hover:text-white'
-              }`}
-            >
-              Noventra Web
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode('direct')}
-              className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                mode === 'direct'
-                  ? 'bg-[#7C3AED] text-white'
-                  : 'text-[#5B4B7A] hover:text-[#1E1033] dark:text-[#C4B5FD] dark:hover:text-white'
-              }`}
-            >
-              Direct Frame
-            </button>
-          </div>
+          {proxyUrl && (
+            <div className="flex items-center rounded-lg bg-[#F3E8FF] p-0.5 dark:bg-[#120B21]">
+              <button
+                type="button"
+                onClick={() => setMode('reader')}
+                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                  mode === 'reader'
+                    ? 'bg-[#7C3AED] text-white'
+                    : 'text-[#5B4B7A] hover:text-[#1E1033] dark:text-[#C4B5FD] dark:hover:text-white'
+                }`}
+              >
+                <ShieldCheck className="h-3 w-3" />
+                Unblocked
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode('direct')}
+                className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                  mode === 'direct'
+                    ? 'bg-[#7C3AED] text-white'
+                    : 'text-[#5B4B7A] hover:text-[#1E1033] dark:text-[#C4B5FD] dark:hover:text-white'
+                }`}
+              >
+                Direct
+              </button>
+            </div>
+          )}
 
           <button
             type="button"
@@ -92,10 +110,10 @@ export const WebViewport: React.FC<WebViewportProps> = ({
 
       <div className="relative flex-1 overflow-hidden bg-white">
         <iframe
-          key={`${mode}-${url}-${reloadKey}`}
+          key={`${mode}-${iframeSrc}-${reloadKey}`}
           src={iframeSrc}
           title={url}
-          sandbox="allow-scripts allow-forms allow-popups"
+          sandbox="allow-same-origin allow-scripts allow-forms allow-popups allow-modals allow-presentation"
           className="h-full w-full border-0 bg-white"
         />
       </div>

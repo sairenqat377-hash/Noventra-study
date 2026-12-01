@@ -1,0 +1,12 @@
+{
+  "id": "boxing-random",
+  "title": "Boxing Random",
+  "category": "Sports",
+  "description": "Hilarious ragdoll boxing matches with changing arenas, long-arm modifiers, and 2-player mode.",
+  "controls": "W / Up Arrow",
+  "iframeUrl": "https://ubg98.github.io/BoxingRandom/",
+  "accentColor": "#EF4444",
+  "iconType": "boxing",
+  "year": "2026",
+  "thumbnailUrl": "/logos/boxing-random.webp"
+}

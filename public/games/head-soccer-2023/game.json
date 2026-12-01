@@ -1,0 +1,12 @@
+{
+  "id": "head-soccer-2023",
+  "title": "Head Soccer 2023",
+  "category": "Sports",
+  "description": "Arcade 1v1 and 2-player head-to-head soccer with big-head power kicks.",
+  "controls": "WASD / Arrows / Space",
+  "iframeUrl": "https://ubg98.github.io/HeadSoccer2023/",
+  "accentColor": "#10B981",
+  "iconType": "soccer",
+  "year": "2026",
+  "thumbnailUrl": "/logos/head-soccer-2023.jpg"
+}

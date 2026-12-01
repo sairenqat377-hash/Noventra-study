@@ -1,12 +1,170 @@
 import express from 'express';
-import type { Request, Response } from 'express';
+import type { NextFunction, Request, Response } from 'express';
 import dns from 'node:dns/promises';
 import net from 'node:net';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import {
+  ADMIN_USERNAMES,
+  PublicUser,
+  UserStatus,
+  adminDeleteUser,
+  adminResetUserPassword,
+  adminUpdateUserPermissions,
+  adminUpdateUserStatus,
+  authenticateUser,
+  changeOwnPassword,
+  claimAdminAccount,
+  createSession,
+  getUnclaimedAdminUsernames,
+  getUserBySessionToken,
+  listAllUsersForAdmin,
+  registerRegularUser,
+  resolveSavedProfiles,
+  revokeSessionByToken,
+  revokeUserSessions,
+  updateUserLastRoute,
+} from './server/authDb';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+const SESSION_COOKIE_NAME = 'noventra_session';
+
+interface AuthenticatedRequest extends Request {
+  authUser?: PublicUser;
+  authToken?: string;
+  authViaCookie?: boolean;
+}
+
+const authRateBuckets = new Map<string, { count: number; resetAt: number }>();
+
+function checkAuthRateLimit(ip: string): boolean {
+  const now = Date.now();
+  const key = ip || 'unknown';
+  const existing = authRateBuckets.get(key);
+  if (!existing || existing.resetAt <= now) {
+    authRateBuckets.set(key, { count: 1, resetAt: now + 5 * 60 * 1000 });
+    return true;
+  }
+  if (existing.count >= 35) return false;
+  existing.count += 1;
+  return true;
+}
+
+function parseCookieHeader(cookieHeader: string | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!cookieHeader) return out;
+  for (const part of cookieHeader.split(';')) {
+    const eqIdx = part.indexOf('=');
+    if (eqIdx === -1) continue;
+    const key = part.slice(0, eqIdx).trim();
+    const val = part.slice(eqIdx + 1).trim();
+    if (key) {
+      try {
+        out[key] = decodeURIComponent(val);
+      } catch {
+        out[key] = val;
+      }
+    }
+  }
+  return out;
+}
+
+function extractSessionToken(req: Request): { token: string; viaCookie: boolean } | null {
+  const authHeader = req.headers.authorization;
+  if (typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) {
+    const token = authHeader.slice(7).trim();
+    if (token) return { token, viaCookie: false };
+  }
+  const cookies = parseCookieHeader(req.headers.cookie);
+  const cookieToken = cookies[SESSION_COOKIE_NAME];
+  if (cookieToken) {
+    return { token: cookieToken, viaCookie: true };
+  }
+  return null;
+}
+
+function setSessionCookie(res: Response, token: string, rememberMe: boolean): void {
+  const parts = [
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
+    'Path=/',
+    'HttpOnly',
+    'Secure',
+    'SameSite=None',
+    'Partitioned',
+  ];
+  if (rememberMe) {
+    parts.push(`Max-Age=${30 * 24 * 60 * 60}`);
+  }
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+function clearSessionCookie(res: Response): void {
+  res.setHeader(
+    'Set-Cookie',
+    `${SESSION_COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=None; Partitioned`
+  );
+}
+
+function verifyMutationCsrf(req: Request, viaCookie: boolean): boolean {
+  if (!viaCookie) return true;
+  if (req.headers['x-requested-with'] === 'Noventra-Client') return true;
+  const origin = req.headers.origin;
+  const host = (req.headers['x-forwarded-host'] || req.headers.host || '').toString().split(',')[0].trim();
+  if (typeof origin === 'string' && host) {
+    try {
+      const originHost = new URL(origin).host;
+      return originHost === host;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
+  const extracted = extractSessionToken(req);
+  if (!extracted) {
+    res.status(401).json({ error: 'Authentication required.' });
+    return;
+  }
+
+  if (req.method !== 'GET' && req.method !== 'HEAD' && !verifyMutationCsrf(req, extracted.viaCookie)) {
+    res.status(403).json({ error: 'CSRF validation failed.' });
+    return;
+  }
+
+  const lookup = getUserBySessionToken(extracted.token);
+  if (!lookup) {
+    clearSessionCookie(res);
+    res.status(401).json({ error: 'Session expired. Please sign in again.' });
+    return;
+  }
+
+  if (lookup.statusError) {
+    clearSessionCookie(res);
+    res.status(403).json({ error: lookup.statusError });
+    return;
+  }
+
+  req.authUser = lookup.user;
+  req.authToken = extracted.token;
+  req.authViaCookie = extracted.viaCookie;
+  next();
+}
+
+function requireAdmin(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
+  if (
+    !req.authUser ||
+    req.authUser.role !== 'admin' ||
+    !ADMIN_USERNAMES.has(req.authUser.username.toLowerCase())
+  ) {
+    res.status(403).json({ error: 'Administrator privileges required.' });
+    return;
+  }
+  next();
+}
 
 interface SearchResultItem {
   title: string;
@@ -94,27 +252,46 @@ async function validatePublicHttpUrl(rawUrl: string): Promise<URL> {
   return parsed;
 }
 
-async function fetchPublicWithRedirects(initialUrl: string, maxRedirects = 4): Promise<{
+async function fetchPublicWithRedirects(
+  initialUrl: string,
+  options: { method?: string; headers?: Record<string, string>; body?: Buffer } = {},
+  maxRedirects = 4
+): Promise<{
   finalUrl: string;
   response: globalThis.Response;
 }> {
   let currentUrl = initialUrl;
+  let method = (options.method || 'GET').toUpperCase();
+  let body = options.body;
+
   for (let hop = 0; hop <= maxRedirects; hop++) {
     const safeUrl = await validatePublicHttpUrl(currentUrl);
     const resp = await fetch(safeUrl.toString(), {
+      method,
       redirect: 'manual',
       headers: {
         'User-Agent':
           'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
-        Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        Accept:
+          options.headers?.accept ||
+          'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
+        'Accept-Language': 'en-US,en;q=0.9',
+        ...(options.headers?.['content-type']
+          ? { 'Content-Type': options.headers['content-type'] }
+          : {}),
       },
-      signal: AbortSignal.timeout(9000),
+      body: method !== 'GET' && method !== 'HEAD' && body ? new Uint8Array(body) : undefined,
+      signal: AbortSignal.timeout(10000),
     });
 
     if (resp.status >= 300 && resp.status < 400) {
       const location = resp.headers.get('location');
       if (!location) break;
       currentUrl = new URL(location, safeUrl).toString();
+      if (resp.status === 301 || resp.status === 302 || resp.status === 303) {
+        method = 'GET';
+        body = undefined;
+      }
       continue;
     }
 
@@ -133,40 +310,138 @@ function escapeHtmlAttr(val: string): string {
 
 function rewriteHtmlForNoventra(html: string, finalUrl: string): string {
   const baseTag = `<base href="${escapeHtmlAttr(finalUrl)}" />`;
-  const bridgeScript = `
+  const earlyShimScript = `
 <script>
 (function () {
+  var BASE_URL = ${JSON.stringify(finalUrl)};
+  var ORIGIN = window.location.origin;
+
+  function toTargetUrl(raw) {
+    if (!raw || typeof raw !== 'string') return null;
+    if (raw.startsWith('/api/') || raw.startsWith('data:') || raw.startsWith('blob:') || raw.startsWith('#')) return null;
+    try {
+      var parsed = new URL(raw, BASE_URL);
+      if (parsed.origin === ORIGIN && !parsed.pathname.startsWith('/api/')) {
+        return new URL(parsed.pathname + parsed.search + parsed.hash, BASE_URL).toString();
+      }
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+        return parsed.toString();
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  // Prevent SecurityError from SPAs calling history.pushState/replaceState with remote origin
+  try {
+    var origPush = history.pushState.bind(history);
+    var origReplace = history.replaceState.bind(history);
+    history.pushState = function (state, title, url) {
+      try {
+        if (!url) return origPush(state, title);
+        return origPush(state, title, '#nv=' + encodeURIComponent(String(url)));
+      } catch (_) {}
+    };
+    history.replaceState = function (state, title, url) {
+      try {
+        if (!url) return origReplace(state, title);
+        return origReplace(state, title, '#nv=' + encodeURIComponent(String(url)));
+      } catch (_) {}
+    };
+  } catch (_) {}
+
+  // Route window.open calls cleanly inside Noventra
+  try {
+    window.open = function (u) {
+      var target = toTargetUrl(String(u || ''));
+      if (target) {
+        window.parent.postMessage({ type: 'NOVENTRA_NAVIGATE', url: target }, '*');
+      }
+      return null;
+    };
+  } catch (_) {}
+
+  // Route relative/cross-origin fetch calls through /api/proxy
+  try {
+    var origFetch = window.fetch;
+    if (typeof origFetch === 'function') {
+      window.fetch = function (input, init) {
+        try {
+          var rawUrl = typeof input === 'string' ? input : (input && input.url) || '';
+          if (rawUrl && !rawUrl.startsWith('/api/') && !rawUrl.startsWith('data:') && !rawUrl.startsWith('blob:')) {
+            var resolved = toTargetUrl(rawUrl);
+            if (resolved) {
+              var proxied = '/api/proxy?url=' + encodeURIComponent(resolved);
+              if (typeof input === 'string') return origFetch.call(this, proxied, init);
+              return origFetch.call(this, new Request(proxied, input), init);
+            }
+          }
+        } catch (_) {}
+        return origFetch.apply(this, arguments);
+      };
+    }
+  } catch (_) {}
+
+  // Route XHR calls through /api/proxy
+  try {
+    var origXhrOpen = XMLHttpRequest.prototype.open;
+    XMLHttpRequest.prototype.open = function (method, url) {
+      try {
+        if (typeof url === 'string' && !url.startsWith('/api/') && !url.startsWith('data:') && !url.startsWith('blob:')) {
+          var resolved = toTargetUrl(url);
+          if (resolved) {
+            arguments[1] = '/api/proxy?url=' + encodeURIComponent(resolved);
+          }
+        }
+      } catch (_) {}
+      return origXhrOpen.apply(this, arguments);
+    };
+  } catch (_) {}
+
   document.addEventListener('click', function (e) {
     var link = e.target && e.target.closest ? e.target.closest('a[href]') : null;
     if (!link) return;
     var href = link.getAttribute('href');
     if (!href || href.startsWith('#') || href.startsWith('javascript:')) return;
+    var abs = toTargetUrl(href);
+    if (abs) {
+      e.preventDefault();
+      window.parent.postMessage({ type: 'NOVENTRA_NAVIGATE', url: abs }, '*');
+    }
+  }, true);
+
+  document.addEventListener('submit', function (e) {
+    var form = e.target;
+    if (!form || form.tagName !== 'FORM') return;
+    var method = (form.getAttribute('method') || 'GET').toUpperCase();
+    if (method !== 'GET') return;
+    var action = form.getAttribute('action') || BASE_URL;
+    var abs = toTargetUrl(action);
+    if (!abs) return;
     try {
-      var abs = new URL(href, ${JSON.stringify(finalUrl)}).toString();
-      if (abs.startsWith('http://') || abs.startsWith('https://')) {
-        e.preventDefault();
-        window.parent.postMessage({ type: 'NOVENTRA_NAVIGATE', url: abs }, '*');
-      }
+      e.preventDefault();
+      var u = new URL(abs);
+      var fd = new FormData(form);
+      fd.forEach(function (val, key) {
+        if (typeof val === 'string') u.searchParams.set(key, val);
+      });
+      window.parent.postMessage({ type: 'NOVENTRA_NAVIGATE', url: u.toString() }, '*');
     } catch (_) {}
   }, true);
 })();
 </script>`;
 
   let out = html;
-  // Remove CSP meta tags that restrict sandboxed rendering
-  out = out.replace(/<meta[^>]*http-equiv=["']?Content-Security-Policy["']?[^>]*>/gi, '');
+  // Remove CSP & frame-restricting meta tags and SRI integrity hashes that break rewritten pages
+  out = out.replace(/<meta[^>]*http-equiv=["']?Content-Security-Policy[^"']*["']?[^>]*>/gi, '');
+  out = out.replace(/<meta[^>]*http-equiv=["']?X-Frame-Options["']?[^>]*>/gi, '');
+  out = out.replace(/\sintegrity=["'][^"']*["']/gi, '');
 
   if (/<head[^>]*>/i.test(out)) {
-    out = out.replace(/<head[^>]*>/i, (m) => `${m}\n${baseTag}`);
+    out = out.replace(/<head[^>]*>/i, (m) => `${m}\n${baseTag}\n${earlyShimScript}`);
   } else {
-    out = `${baseTag}\n${out}`;
+    out = `${baseTag}\n${earlyShimScript}\n${out}`;
   }
 
-  if (/<\/body>/i.test(out)) {
-    out = out.replace(/<\/body>/i, `${bridgeScript}\n</body>`);
-  } else {
-    out = `${out}\n${bridgeScript}`;
-  }
   return out;
 }
 
@@ -302,7 +577,7 @@ async function startServer() {
   const app = express();
   const port = Number(process.env.PORT) || 3000;
 
-  app.get('/api/search', async (req: Request, res: Response) => {
+  app.get('/api/search', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
     const rawQuery = typeof req.query.q === 'string' ? req.query.q.trim() : '';
     const engine = req.query.engine === 'duckduckgo' ? 'duckduckgo' : 'google';
 
@@ -337,7 +612,301 @@ async function startServer() {
     }
   });
 
-  app.get('/api/web', async (req: Request, res: Response) => {
+  app.get('/api/health', (_req: Request, res: Response) => {
+    res.json({ ok: true });
+  });
+
+  const authJsonParser = express.json({ limit: '64kb' });
+
+  app.get('/api/auth/bootstrap-status', (_req: Request, res: Response) => {
+    res.json({ unclaimedAdmins: getUnclaimedAdminUsernames() });
+  });
+
+  app.get('/api/auth/me', (req: Request, res: Response) => {
+    const extracted = extractSessionToken(req);
+    if (!extracted) {
+      res.json({ user: null });
+      return;
+    }
+    const lookup = getUserBySessionToken(extracted.token);
+    if (!lookup) {
+      clearSessionCookie(res);
+      res.json({ user: null });
+      return;
+    }
+    if (lookup.statusError) {
+      clearSessionCookie(res);
+      res.status(403).json({ user: null, error: lookup.statusError });
+      return;
+    }
+    res.json({ user: lookup.user });
+  });
+
+  app.post('/api/auth/saved-profiles', authJsonParser, (req: Request, res: Response) => {
+    if (!checkAuthRateLimit(req.ip || '')) {
+      res.status(429).json({ error: 'Too many requests. Please wait a few minutes.' });
+      return;
+    }
+    const usernames = (req.body as { usernames?: unknown })?.usernames;
+    const profiles = resolveSavedProfiles(usernames);
+    res.json({ profiles });
+  });
+
+  app.put(
+    '/api/auth/last-route',
+    authJsonParser,
+    requireAuth,
+    (req: AuthenticatedRequest, res: Response) => {
+      const user = req.authUser!;
+      const route = (req.body as { route?: unknown })?.route;
+      const saved = updateUserLastRoute(user.id, user.role, route);
+      res.json({ lastRoute: saved });
+    }
+  );
+
+  app.post('/api/auth/register', authJsonParser, (req: Request, res: Response) => {
+    if (!checkAuthRateLimit(req.ip || '')) {
+      res.status(429).json({ error: 'Too many attempts. Please wait a few minutes.' });
+      return;
+    }
+    const { username, password, rememberMe } = (req.body || {}) as {
+      username?: unknown;
+      password?: unknown;
+      rememberMe?: unknown;
+    };
+    const result = registerRegularUser(username, password);
+    if (!result.ok) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+    const remember = Boolean(rememberMe);
+    const session = createSession(result.user.id, remember);
+    setSessionCookie(res, session.token, remember);
+    res.status(201).json({
+      user: result.user,
+      sessionToken: session.token,
+    });
+  });
+
+  app.post('/api/auth/claim-admin', authJsonParser, (req: Request, res: Response) => {
+    if (!checkAuthRateLimit(req.ip || '')) {
+      res.status(429).json({ error: 'Too many attempts. Please wait a few minutes.' });
+      return;
+    }
+    const { username, password, rememberMe } = (req.body || {}) as {
+      username?: unknown;
+      password?: unknown;
+      rememberMe?: unknown;
+    };
+    const result = claimAdminAccount(username, password);
+    if (!result.ok) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+    const remember = Boolean(rememberMe);
+    const session = createSession(result.user.id, remember);
+    setSessionCookie(res, session.token, remember);
+    res.status(201).json({
+      user: result.user,
+      sessionToken: session.token,
+    });
+  });
+
+  app.post('/api/auth/login', authJsonParser, (req: Request, res: Response) => {
+    if (!checkAuthRateLimit(req.ip || '')) {
+      res.status(429).json({ error: 'Too many login attempts. Please wait a few minutes.' });
+      return;
+    }
+    const { username, password, rememberMe } = (req.body || {}) as {
+      username?: unknown;
+      password?: unknown;
+      rememberMe?: unknown;
+    };
+    const result = authenticateUser(username, password);
+    if (!result.ok) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+    const remember = Boolean(rememberMe);
+    const session = createSession(result.user.id, remember);
+    setSessionCookie(res, session.token, remember);
+    res.json({
+      user: result.user,
+      sessionToken: session.token,
+    });
+  });
+
+  app.post('/api/auth/logout', (req: Request, res: Response) => {
+    const extracted = extractSessionToken(req);
+    if (extracted) {
+      revokeSessionByToken(extracted.token);
+    }
+    clearSessionCookie(res);
+    res.json({ ok: true });
+  });
+
+  app.post(
+    '/api/auth/change-password',
+    authJsonParser,
+    requireAuth,
+    (req: AuthenticatedRequest, res: Response) => {
+      const user = req.authUser!;
+      const { currentPassword, newPassword } = (req.body || {}) as {
+        currentPassword?: unknown;
+        newPassword?: unknown;
+      };
+      const outcome = changeOwnPassword(
+        user.id,
+        user.username.toLowerCase(),
+        currentPassword,
+        newPassword
+      );
+      if (!outcome.ok) {
+        res.status(outcome.status).json({ error: outcome.error });
+        return;
+      }
+      revokeUserSessions(user.id);
+      const freshSession = createSession(user.id, true);
+      setSessionCookie(res, freshSession.token, true);
+      res.json({ ok: true, sessionToken: freshSession.token });
+    }
+  );
+
+  // Admin Dashboard APIs (Strictly verified server-side for sairenqat377 & mohamadqatlish)
+  app.get('/api/admin/users', requireAuth, requireAdmin, (req: Request, res: Response) => {
+    const q = typeof req.query.q === 'string' ? req.query.q : '';
+    const rawStatus = typeof req.query.status === 'string' ? req.query.status : 'all';
+    const statusFilter: 'all' | UserStatus =
+      rawStatus === 'active' || rawStatus === 'suspended' || rawStatus === 'banned'
+        ? rawStatus
+        : 'all';
+    const data = listAllUsersForAdmin(q, statusFilter);
+    res.json(data);
+  });
+
+  app.patch(
+    '/api/admin/users/:id/status',
+    authJsonParser,
+    requireAuth,
+    requireAdmin,
+    (req: AuthenticatedRequest, res: Response) => {
+      const targetId = String(req.params.id || '');
+      const nextStatus = (req.body as { status?: unknown })?.status;
+      if (nextStatus !== 'active' && nextStatus !== 'suspended' && nextStatus !== 'banned') {
+        res.status(400).json({ error: 'Invalid account status.' });
+        return;
+      }
+      const outcome = adminUpdateUserStatus(targetId, nextStatus);
+      if (!outcome.ok) {
+        res.status(outcome.status).json({ error: outcome.error });
+        return;
+      }
+      res.json({ user: outcome.user });
+    }
+  );
+
+  app.patch(
+    '/api/admin/users/:id/permissions',
+    authJsonParser,
+    requireAuth,
+    requireAdmin,
+    (req: AuthenticatedRequest, res: Response) => {
+      const targetId = String(req.params.id || '');
+      const permissions = (req.body as { permissions?: unknown })?.permissions;
+      const outcome = adminUpdateUserPermissions(targetId, permissions);
+      if (!outcome.ok) {
+        res.status(outcome.status).json({ error: outcome.error });
+        return;
+      }
+      res.json({ user: outcome.user });
+    }
+  );
+
+  app.post(
+    '/api/admin/users/:id/reset-password',
+    authJsonParser,
+    requireAuth,
+    requireAdmin,
+    (req: AuthenticatedRequest, res: Response) => {
+      const targetId = String(req.params.id || '');
+      const newPassword = (req.body as { newPassword?: unknown })?.newPassword;
+      const outcome = adminResetUserPassword(targetId, newPassword);
+      if (!outcome.ok) {
+        res.status(outcome.status).json({ error: outcome.error });
+        return;
+      }
+      res.json({ ok: true });
+    }
+  );
+
+  app.delete(
+    '/api/admin/users/:id',
+    requireAuth,
+    requireAdmin,
+    (req: AuthenticatedRequest, res: Response) => {
+      const targetId = String(req.params.id || '');
+      const outcome = adminDeleteUser(targetId, req.authUser!.id);
+      if (!outcome.ok) {
+        res.status(outcome.status).json({ error: outcome.error });
+        return;
+      }
+      res.json({ ok: true });
+    }
+  );
+
+  app.all(
+    '/api/proxy',
+    requireAuth,
+    express.raw({ type: '*/*', limit: '2mb' }),
+    async (req: AuthenticatedRequest, res: Response) => {
+      const user = req.authUser!;
+      if (user.role !== 'admin' && !user.permissions.includes('unblocker')) {
+        res.status(403).json({ error: 'Unblocker permission is disabled for your account.' });
+        return;
+      }
+      const rawUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
+      if (!rawUrl) {
+        res.status(400).json({ error: 'Missing url parameter.' });
+        return;
+      }
+
+      try {
+        const incomingHeaders: Record<string, string> = {};
+        if (typeof req.headers.accept === 'string') {
+          incomingHeaders.accept = req.headers.accept;
+        }
+        if (typeof req.headers['content-type'] === 'string') {
+          incomingHeaders['content-type'] = req.headers['content-type'];
+        }
+        const bodyBuf = Buffer.isBuffer(req.body) ? req.body : undefined;
+        const { response } = await fetchPublicWithRedirects(rawUrl, {
+          method: req.method,
+          headers: incomingHeaders,
+          body: bodyBuf,
+        });
+
+        const contentType = response.headers.get('content-type') || 'application/octet-stream';
+        const buf = Buffer.from(await response.arrayBuffer());
+        if (buf.length > 8 * 1024 * 1024) {
+          res.status(413).send('Proxied payload too large.');
+          return;
+        }
+        res.status(response.status);
+        res.setHeader('Content-Type', contentType);
+        res.send(buf);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Proxy request failed.';
+        res.status(502).json({ error: message });
+      }
+    }
+  );
+
+  app.get('/api/web', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    const user = req.authUser!;
+    if (user.role !== 'admin' && !user.permissions.includes('unblocker')) {
+      res.status(403).send('Unblocker permission is disabled for your account.');
+      return;
+    }
     const rawUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
     if (!rawUrl) {
       res.status(400).send('Missing url parameter.');
@@ -355,24 +924,125 @@ async function startServer() {
         res.send(rewritten);
       } else {
         const buf = Buffer.from(await response.arrayBuffer());
+        if (buf.length > 8 * 1024 * 1024) {
+          res.status(413).send('Resource too large.');
+          return;
+        }
         res.setHeader('Content-Type', contentType);
         res.send(buf);
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Unable to load webpage.';
+      let safeHref = '';
+      try {
+        const parsed = new URL(rawUrl);
+        if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+          safeHref = parsed.toString();
+        }
+      } catch {
+        safeHref = '';
+      }
       res.status(502).setHeader('Content-Type', 'text/html; charset=utf-8').send(`
         <!doctype html>
         <html>
           <body style="font-family:system-ui,sans-serif;background:#130c21;color:#f3e8ff;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:24px;">
             <div style="max-width:460px;text-align:center;background:#1e1433;border:1px solid #4c2e82;border-radius:16px;padding:24px;">
-              <h2 style="margin:0 0 8px;font-size:18px;">Unable to load page inside Noventra Reader</h2>
+              <h2 style="margin:0 0 8px;font-size:18px;">Unable to load page inside Noventra Unblocker</h2>
               <p style="margin:0 0 16px;font-size:13px;color:#c4b5fd;">${escapeHtmlAttr(message)}</p>
-              <a href="${escapeHtmlAttr(rawUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;background:#7c3aed;color:#fff;text-decoration:none;padding:9px 18px;border-radius:999px;font-size:13px;font-weight:600;">Open Directly</a>
+              ${
+                safeHref
+                  ? `<a href="${escapeHtmlAttr(safeHref)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;background:#7c3aed;color:#fff;text-decoration:none;padding:9px 18px;border-radius:999px;font-size:13px;font-weight:600;">Open Directly</a>`
+                  : ''
+              }
             </div>
           </body>
         </html>
       `);
     }
+  });
+
+  // Block direct unauthenticated access to all games, apps, catalogs, and logos
+  const PROTECTED_PREFIXES = ['/games', '/apps', '/catalogs', '/logos'];
+  const AI_APP_PREFIXES = ['/apps/minimax-bot', '/apps/prompt-builder'];
+  app.use((req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    let decodedPath = req.path || '/';
+    try {
+      decodedPath = decodeURIComponent(decodedPath);
+    } catch {
+      res.status(400).json({ error: 'Invalid path.' });
+      return;
+    }
+    const normalizedPath = decodedPath.replace(/\\/g, '/').replace(/\/+/g, '/').toLowerCase();
+    const isProtected = PROTECTED_PREFIXES.some(
+      (prefix) => normalizedPath === prefix || normalizedPath.startsWith(`${prefix}/`)
+    );
+    if (!isProtected) {
+      next();
+      return;
+    }
+
+    const sendDenied = (status: number, message: string) => {
+      const wantsJson =
+        normalizedPath.endsWith('.json') ||
+        Boolean(req.headers.accept && req.headers.accept.includes('application/json'));
+      if (wantsJson) {
+        res.status(status).json({ error: message });
+        return;
+      }
+      res.status(status).setHeader('Content-Type', 'text/html; charset=utf-8').send(`
+        <!doctype html>
+        <html>
+          <body style="font-family:system-ui,sans-serif;background:#120b21;color:#f3e8ff;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:24px;">
+            <div style="max-width:440px;text-align:center;background:#1b1230;border:1px solid #3a2863;border-radius:20px;padding:28px;">
+              <h1 style="margin:0 0 8px;font-size:20px;">Authentication Required</h1>
+              <p style="margin:0 0 18px;font-size:13px;color:#c4b5fd;">${escapeHtmlAttr(message)}</p>
+              <a href="/" style="display:inline-block;background:#7c3aed;color:#fff;text-decoration:none;padding:10px 20px;border-radius:12px;font-size:13px;font-weight:600;">Go to Account Selection</a>
+            </div>
+          </body>
+        </html>
+      `);
+    };
+
+    const extracted = extractSessionToken(req);
+    if (!extracted) {
+      sendDenied(401, 'Sign in to Noventra to access games, apps, and activities.');
+      return;
+    }
+    const lookup = getUserBySessionToken(extracted.token);
+    if (!lookup) {
+      clearSessionCookie(res);
+      sendDenied(401, 'Session expired. Please sign in again.');
+      return;
+    }
+    if (lookup.statusError) {
+      clearSessionCookie(res);
+      sendDenied(403, lookup.statusError);
+      return;
+    }
+
+    const user = lookup.user;
+    if (user.role !== 'admin') {
+      if (normalizedPath.startsWith('/games/') && !user.permissions.includes('games')) {
+        sendDenied(403, 'Games access is disabled for your account.');
+        return;
+      }
+      if (normalizedPath.startsWith('/apps/')) {
+        const isAiApp = AI_APP_PREFIXES.some(
+          (p) => normalizedPath === p || normalizedPath.startsWith(`${p}/`)
+        );
+        if (isAiApp && !user.permissions.includes('ai')) {
+          sendDenied(403, 'AI access is disabled for your account.');
+          return;
+        }
+        if (!isAiApp && !user.permissions.includes('apps')) {
+          sendDenied(403, 'Apps access is disabled for your account.');
+          return;
+        }
+      }
+    }
+
+    req.authUser = user;
+    next();
   });
 
   if (process.env.NODE_ENV !== 'production') {

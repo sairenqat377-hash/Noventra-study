@@ -1,0 +1,12 @@
+{
+  "id": "2048",
+  "title": "2048",
+  "category": "Puzzle",
+  "description": "Slide numbered tiles together on a 4x4 grid to reach the 2048 tile.",
+  "controls": "Arrow Keys / WASD / Swipe",
+  "iframeUrl": "https://gabrielecirulli.github.io/2048/",
+  "accentColor": "#D97706",
+  "iconType": "2048",
+  "year": "2026",
+  "thumbnailUrl": "/logos/2048.png"
+}

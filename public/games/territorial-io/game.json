@@ -1,0 +1,12 @@
+{
+  "id": "territorial-io",
+  "title": "Territorial.io",
+  "category": "Strategy",
+  "description": "Expand your borders across real-time world maps against hundreds of players.",
+  "controls": "Mouse Click / Attack Slider",
+  "iframeUrl": "https://territorial.io/",
+  "accentColor": "#059669",
+  "iconType": "territorial",
+  "year": "2026",
+  "thumbnailUrl": "/logos/territorial-io.ico"
+}

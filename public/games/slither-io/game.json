@@ -1,0 +1,12 @@
+{
+  "id": "slither-io",
+  "title": "Slither.io",
+  "category": "Arcade",
+  "description": "Eat glowing orbs to grow the longest neon snake and cut off rival players.",
+  "controls": "Mouse / Click to Boost",
+  "iframeUrl": "https://slither.io/",
+  "accentColor": "#A855F7",
+  "iconType": "slither",
+  "year": "2026",
+  "thumbnailUrl": "/logos/slither-io.jpg"
+}

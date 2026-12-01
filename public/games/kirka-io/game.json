@@ -1,0 +1,12 @@
+{
+  "id": "kirka-io",
+  "title": "Kirka.io",
+  "category": "Shooter",
+  "description": "Voxel-styled competitive multiplayer FPS with parkour maps and loadouts.",
+  "controls": "WASD / Mouse / Shift / Space",
+  "iframeUrl": "https://kirka.io/",
+  "accentColor": "#F97316",
+  "iconType": "kirka",
+  "year": "2026",
+  "thumbnailUrl": "/logos/kirka-io.svg"
+}

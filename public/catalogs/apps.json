@@ -1,6 +1,169 @@
 {
   "items": [
     {
+      "id": "snapchat",
+      "title": "Snapchat",
+      "section": "Apps",
+      "category": "Social",
+      "description": "Chat, send snaps, and message friends on Snapchat for Web.",
+      "controls": "Web App · Opens Snapchat Web",
+      "iframeUrl": "https://web.snapchat.com/",
+      "accentColor": "#EAB308",
+      "iconType": "app-snapchat",
+      "useProxy": true,
+      "thumbnailUrl": "/logos/snapchat.jpg"
+    },
+    {
+      "id": "tiktok",
+      "title": "TikTok",
+      "section": "Apps",
+      "category": "Social",
+      "description": "Watch trending short videos, creators, and live streams on TikTok.",
+      "controls": "Web App · Opens TikTok",
+      "iframeUrl": "https://www.tiktok.com/",
+      "accentColor": "#EC4899",
+      "iconType": "app-tiktok",
+      "useProxy": true,
+      "thumbnailUrl": "/logos/tiktok.jpg"
+    },
+    {
+      "id": "youtube",
+      "title": "YouTube",
+      "section": "Apps",
+      "category": "Media",
+      "description": "Watch videos, music, gaming streams, and tutorials on YouTube.",
+      "controls": "Web App · Opens YouTube",
+      "iframeUrl": "https://www.youtube.com/",
+      "accentColor": "#DC2626",
+      "iconType": "app-youtube",
+      "useProxy": true,
+      "thumbnailUrl": "/logos/youtube.jpg"
+    },
+    {
+      "id": "discord",
+      "title": "Discord",
+      "section": "Apps",
+      "category": "Social",
+      "description": "Join voice channels, servers, and text chat with friends on Discord.",
+      "controls": "Web App · Opens Discord",
+      "iframeUrl": "https://discord.com/app",
+      "accentColor": "#5865F2",
+      "iconType": "app-discord",
+      "useProxy": true,
+      "thumbnailUrl": "/logos/discord.jpg"
+    },
+    {
+      "id": "spotify",
+      "title": "Spotify",
+      "section": "Apps",
+      "category": "Music",
+      "description": "Stream playlists, albums, and podcasts on Spotify Web Player.",
+      "controls": "Web App · Opens Spotify",
+      "iframeUrl": "https://open.spotify.com/",
+      "accentColor": "#16A34A",
+      "iconType": "app-spotify",
+      "useProxy": true,
+      "thumbnailUrl": "/logos/spotify.jpg"
+    },
+    {
+      "id": "instagram",
+      "title": "Instagram",
+      "section": "Apps",
+      "category": "Social",
+      "description": "Browse reels, stories, and direct messages on Instagram.",
+      "controls": "Web App · Opens Instagram",
+      "iframeUrl": "https://www.instagram.com/",
+      "accentColor": "#DB2777",
+      "iconType": "app-instagram",
+      "useProxy": true,
+      "thumbnailUrl": "/logos/instagram.jpg"
+    },
+    {
+      "id": "twitch",
+      "title": "Twitch",
+      "section": "Apps",
+      "category": "Media",
+      "description": "Watch live gaming, esports, and creator streams on Twitch.",
+      "controls": "Web App · Opens Twitch",
+      "iframeUrl": "https://www.twitch.tv/",
+      "accentColor": "#9333EA",
+      "iconType": "app-twitch",
+      "useProxy": true,
+      "thumbnailUrl": "/logos/twitch.jpg"
+    },
+    {
+      "id": "photopea",
+      "title": "Photopea",
+      "section": "Apps",
+      "category": "Design",
+      "description": "Full browser photo editor supporting PSD, XD, Sketch, PNG, and layered editing.",
+      "controls": "Mouse / Keyboard shortcuts",
+      "iframeUrl": "https://www.photopea.com/",
+      "accentColor": "#0D9488",
+      "iconType": "app-photopea",
+      "thumbnailUrl": "/logos/photopea.png"
+    },
+    {
+      "id": "excalidraw",
+      "title": "Excalidraw",
+      "section": "Apps",
+      "category": "Design",
+      "description": "Hand-drawn virtual whiteboard for diagrams, sketches, and study notes.",
+      "controls": "Draw / Shapes / Text tools",
+      "iframeUrl": "https://excalidraw.com/",
+      "accentColor": "#6366F1",
+      "iconType": "app-excalidraw",
+      "thumbnailUrl": "/logos/excalidraw.png"
+    },
+    {
+      "id": "desmos",
+      "title": "Desmos Graphing",
+      "section": "Apps",
+      "category": "Education",
+      "description": "Interactive graphing calculator for algebra, calculus, and classwork.",
+      "controls": "Type equations to plot live",
+      "iframeUrl": "https://www.desmos.com/calculator",
+      "accentColor": "#16A34A",
+      "iconType": "app-desmos",
+      "thumbnailUrl": "/logos/desmos.jpg"
+    },
+    {
+      "id": "geogebra",
+      "title": "GeoGebra Classic",
+      "section": "Apps",
+      "category": "Education",
+      "description": "Interactive geometry, graphing, spreadsheets, and 3D math workspace.",
+      "controls": "Plot points, lines & equations",
+      "iframeUrl": "https://www.geogebra.org/classic",
+      "accentColor": "#4F46E5",
+      "iconType": "app-geogebra",
+      "thumbnailUrl": "/logos/geogebra.jpg"
+    },
+    {
+      "id": "wikipedia",
+      "title": "Wikipedia",
+      "section": "Apps",
+      "category": "Reference",
+      "description": "Search and read the free encyclopedia directly inside Noventra.",
+      "controls": "Click links or search articles",
+      "iframeUrl": "https://en.wikipedia.org/wiki/Main_Page",
+      "accentColor": "#475569",
+      "iconType": "app-wikipedia",
+      "thumbnailUrl": "/logos/wikipedia.jpg"
+    },
+    {
+      "id": "webamp",
+      "title": "Webamp Player",
+      "section": "Apps",
+      "category": "Music",
+      "description": "Classic browser audio player with visualizer, equalizer, and playlist support.",
+      "controls": "Play / Load audio tracks",
+      "iframeUrl": "https://webamp.org/",
+      "accentColor": "#EA580C",
+      "iconType": "app-webamp",
+      "thumbnailUrl": "/logos/webamp.png"
+    },
+    {
       "id": "calculator",
       "title": "Scientific Calculator",
       "section": "Apps",
@@ -9,7 +172,8 @@
       "controls": "Keyboard numbers/operators or click buttons",
       "iframeUrl": "/apps/calculator/index.html",
       "accentColor": "#7C3AED",
-      "iconType": "app-calc"
+      "iconType": "app-calc",
+      "thumbnailUrl": "/logos/calculator.jpg"
     },
     {
       "id": "notes-pad",
@@ -20,7 +184,8 @@
       "controls": "Type to auto-save · New Note / Export",
       "iframeUrl": "/apps/notes/index.html",
       "accentColor": "#8B5CF6",
-      "iconType": "app-notes"
+      "iconType": "app-notes",
+      "thumbnailUrl": "/logos/notes-pad.jpg"
     },
     {
       "id": "focus-timer",
@@ -31,7 +196,8 @@
       "controls": "Start, Pause, or Switch Preset",
       "iframeUrl": "/apps/timer/index.html",
       "accentColor": "#6D28D9",
-      "iconType": "app-timer"
+      "iconType": "app-timer",
+      "thumbnailUrl": "/logos/focus-timer.jpg"
     },
     {
       "id": "synth-pad",
@@ -42,7 +208,8 @@
       "controls": "Click pads or press Q/W/E/R/A/S/D/F",
       "iframeUrl": "/apps/synth/index.html",
       "accentColor": "#C026D3",
-      "iconType": "app-synth"
+      "iconType": "app-synth",
+      "thumbnailUrl": "/logos/synth-pad.jpg"
     }
   ]
 }

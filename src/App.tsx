@@ -17,9 +17,24 @@ import {
   Globe,
   User,
   Sparkles,
+  ShieldCheck,
+  ShieldOff,
+  Puzzle,
+  ArrowUpRight,
+  LogOut,
+  KeyRound,
+  ShieldAlert,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { BrowserTab, GameEntry, NavSection, SearchEngine } from './types/game';
+import {
+  BrowserTab,
+  GameEntry,
+  NavSection,
+  SearchEngine,
+  UnblockerMode,
+  UnblockerSettings,
+} from './types/game';
+import { AuthUser, UserPermission } from './types/auth';
 import { GameArtwork } from './components/GameArtwork';
 import { NewTabPage } from './components/NewTabPage';
 import { GameViewport } from './components/GameViewport';
@@ -27,6 +42,22 @@ import { SearchResultsPage } from './components/SearchResultsPage';
 import { WebViewport } from './components/WebViewport';
 import { AddGameModal } from './components/AddGameModal';
 import { NoventraLogo, SearchEngineLogo, SectionLogo } from './components/SectionLogos';
+import { LoadingScreen } from './components/LoadingScreen';
+import { AccountSelectScreen, RankUsernameStack } from './components/AccountSelectScreen';
+import { AccountModal } from './components/AccountModal';
+import { AdminDashboard } from './components/AdminDashboard';
+import {
+  authFetch,
+  fetchCurrentUser,
+  logoutSession,
+  registerSessionExpiredHandler,
+  rememberSavedUsername,
+  saveUserLastRoute,
+} from './utils/authApi';
+import {
+  loadUnblockerSettings,
+  saveUnblockerSettings,
+} from './utils/unblocker';
 
 const STORAGE_BOOKMARKS = 'noventra_bookmarks_v1';
 const STORAGE_RECENTS = 'noventra_recents_v1';
@@ -38,10 +69,10 @@ const STORAGE_ENGINE = 'noventra_search_engine_v1';
 const NEWTAB_URL = 'noventra://newtab';
 const SIDEBAR_SECTIONS: Array<Exclude<NavSection, 'Home'>> = [
   'Games',
-  'Movies',
   'Apps',
-  'Anime',
   'AI',
+  'Movies',
+  'Anime',
 ];
 
 function createTab(initialUrl = NEWTAB_URL): BrowserTab {
@@ -57,7 +88,12 @@ function parseTabRoute(url: string):
   | { type: 'newtab'; section: NavSection }
   | { type: 'item'; id: string }
   | { type: 'search'; query: string; engine: SearchEngine }
-  | { type: 'web'; webUrl: string } {
+  | { type: 'web'; webUrl: string }
+  | { type: 'admin' } {
+  if (url === 'noventra://admin') {
+    return { type: 'admin' };
+  }
+
   if (url.startsWith('noventra://web?')) {
     const params = new URLSearchParams(url.slice('noventra://web?'.length));
     const webUrl = params.get('url') || '';
@@ -77,7 +113,7 @@ function parseTabRoute(url: string):
 
   if (url.startsWith('noventra://section/')) {
     const sec = url.slice('noventra://section/'.length) as NavSection;
-    if (sec === 'Games' || sec === 'AI') {
+    if (sec === 'Games' || sec === 'Apps' || sec === 'AI') {
       return { type: 'newtab', section: sec };
     }
   }
@@ -120,6 +156,11 @@ export default function App() {
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [splashVisible, setSplashVisible] = useState(false);
+  const [splashProgress, setSplashProgress] = useState(18);
+  const [splashStatus, setSplashStatus] = useState('Loading games & apps...');
+  const [minSplashDone, setMinSplashDone] = useState(false);
+  const splashTimerRef = useRef<number | null>(null);
 
   const [tabs, setTabs] = useState<BrowserTab[]>(() => [createTab(NEWTAB_URL)]);
   const [activeTabId, setActiveTabId] = useState<string>('');
@@ -166,18 +207,191 @@ export default function App() {
   const [creatorOpen, setCreatorOpen] = useState(false);
   const creatorMenuRef = useRef<HTMLDivElement>(null);
 
+  const [unblockerSettings, setUnblockerSettings] = useState<UnblockerSettings>(() =>
+    loadUnblockerSettings()
+  );
+  const [backendAvailable, setBackendAvailable] = useState(false);
+  const [extensionOpen, setExtensionOpen] = useState(false);
+  const [extensionUrlInput, setExtensionUrlInput] = useState('');
+  const extensionMenuRef = useRef<HTMLDivElement>(null);
+
   const [isFullscreen, setIsFullscreen] = useState(false);
   const viewportContainerRef = useRef<HTMLDivElement>(null);
 
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [authChecking, setAuthChecking] = useState(true);
+  const [authScreenMessage, setAuthScreenMessage] = useState<string | null>(null);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [accountModalOpen, setAccountModalOpen] = useState(false);
+  const accountMenuRef = useRef<HTMLDivElement>(null);
+  const hasRestoredRouteRef = useRef(false);
+
+  const triggerEntrySplash = (statusText = 'Preparing your Noventra workspace...') => {
+    if (splashTimerRef.current !== null) {
+      window.clearTimeout(splashTimerRef.current);
+    }
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    setMinSplashDone(false);
+    setSplashProgress((prev) => (prev < 45 ? 45 : prev));
+    setSplashStatus(statusText);
+    setSplashVisible(true);
+
+    splashTimerRef.current = window.setTimeout(
+      () => {
+        setMinSplashDone(true);
+      },
+      prefersReducedMotion ? 150 : 1200
+    );
+  };
+
   useEffect(() => {
-    if (!creatorOpen) return;
+    return () => {
+      if (splashTimerRef.current !== null) {
+        window.clearTimeout(splashTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    saveUnblockerSettings(unblockerSettings);
+  }, [unblockerSettings]);
+
+  useEffect(() => {
+    registerSessionExpiredHandler((msg) => {
+      handleSessionExpired(msg);
+    });
+    return () => {
+      registerSessionExpiredHandler(null);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!authUser && typeof window !== 'undefined' && window.location.pathname !== '/') {
+      window.history.replaceState(null, '', '/');
+    }
+  }, [authUser]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchCurrentUser()
+      .then(({ user, error: sessionErr }) => {
+        if (cancelled) return;
+        if (user) {
+          rememberSavedUsername(user.username);
+          const restoredUrl = user.lastRoute || NEWTAB_URL;
+          const restoredTab = createTab(restoredUrl);
+          setTabs([restoredTab]);
+          setActiveTabId(restoredTab.tabId);
+          hasRestoredRouteRef.current = true;
+          setAuthUser(user);
+          triggerEntrySplash(`Restoring session for ${user.username}...`);
+        } else {
+          setAuthUser(null);
+          if (sessionErr) {
+            setAuthScreenMessage(sessionErr);
+          }
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setAuthChecking(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Periodic & focus-triggered server session re-validation while authenticated
+  useEffect(() => {
+    if (!authUser) return;
+    let cancelled = false;
+
+    const verifySessionStillValid = async () => {
+      try {
+        const { user, error: sessionErr } = await fetchCurrentUser();
+        if (cancelled) return;
+        if (!user) {
+          handleSessionExpired(sessionErr || 'Your session expired. Please sign in again.');
+        } else {
+          setAuthUser(user);
+        }
+      } catch {
+        // Ignore transient network errors
+      }
+    };
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        verifySessionStillValid();
+      }
+    };
+
+    window.addEventListener('focus', verifySessionStillValid);
+    document.addEventListener('visibilitychange', onVisibility);
+    const intervalId = window.setInterval(verifySessionStillValid, 45000);
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener('focus', verifySessionStillValid);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.clearInterval(intervalId);
+    };
+  }, [authUser?.id]);
+
+  useEffect(() => {
+    if (!authUser) {
+      setBackendAvailable(false);
+      return;
+    }
+    let cancelled = false;
+    authFetch('/api/health')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!cancelled && data && data.ok) {
+          setBackendAvailable(true);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setBackendAvailable(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [authUser?.id]);
+
+  useEffect(() => {
+    if (!creatorOpen && !extensionOpen && !accountMenuOpen) return;
     const handleOutside = (e: MouseEvent) => {
-      if (creatorMenuRef.current && !creatorMenuRef.current.contains(e.target as Node)) {
+      if (
+        creatorOpen &&
+        creatorMenuRef.current &&
+        !creatorMenuRef.current.contains(e.target as Node)
+      ) {
         setCreatorOpen(false);
+      }
+      if (
+        extensionOpen &&
+        extensionMenuRef.current &&
+        !extensionMenuRef.current.contains(e.target as Node)
+      ) {
+        setExtensionOpen(false);
+      }
+      if (
+        accountMenuOpen &&
+        accountMenuRef.current &&
+        !accountMenuRef.current.contains(e.target as Node)
+      ) {
+        setAccountMenuOpen(false);
       }
     };
     const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setCreatorOpen(false);
+      if (e.key === 'Escape') {
+        setCreatorOpen(false);
+        setExtensionOpen(false);
+        setAccountMenuOpen(false);
+      }
     };
     document.addEventListener('mousedown', handleOutside);
     document.addEventListener('keydown', handleEsc);
@@ -185,7 +399,7 @@ export default function App() {
       document.removeEventListener('mousedown', handleOutside);
       document.removeEventListener('keydown', handleEsc);
     };
-  }, [creatorOpen]);
+  }, [creatorOpen, extensionOpen, accountMenuOpen]);
 
   useEffect(() => {
     if (!activeTabId && tabs.length > 0) {
@@ -221,28 +435,63 @@ export default function App() {
   }, [deletedIds]);
 
   useEffect(() => {
+    if (splashVisible && !loading && minSplashDone) {
+      setSplashProgress(100);
+      setSplashStatus('Ready');
+      const exitTimer = window.setTimeout(() => {
+        setSplashVisible(false);
+      }, 280);
+      return () => window.clearTimeout(exitTimer);
+    }
+  }, [splashVisible, loading, minSplashDone]);
+
+  useEffect(() => {
+    if (!authUser) {
+      setBuiltInItems([]);
+      setLoading(false);
+      return;
+    }
+
     let cancelled = false;
     async function loadAllCatalogs() {
       try {
         setLoading(true);
-        const gameCatalogRes = await fetch(resolveAppUrl('/games/catalog.json'));
-        if (!gameCatalogRes.ok) throw new Error('Failed to load game catalog');
-        const gameCatalog: { games: string[] } = await gameCatalogRes.json();
+        setSplashProgress(24);
+        setSplashStatus('Loading games catalog...');
 
-        const loadedGames = await Promise.all(
-          gameCatalog.games.map(async (jsonPath) => {
-            const r = await fetch(resolveAppUrl(jsonPath));
-            if (!r.ok) throw new Error(`Failed to load ${jsonPath}`);
-            const data: GameEntry = await r.json();
-            return {
-              ...data,
-              iframeUrl: resolveAppUrl(data.iframeUrl),
-              thumbnailUrl: data.thumbnailUrl ? resolveAppUrl(data.thumbnailUrl) : undefined,
-              section: 'Games' as const,
-              jsonPath,
-            };
-          })
-        );
+        let loadedGames: GameEntry[] = [];
+        const canAccessGames = authUser!.role === 'admin' || authUser!.permissions.includes('games');
+        if (canAccessGames) {
+          const gameCatalogRes = await authFetch(resolveAppUrl('/games/catalog.json'));
+          if (gameCatalogRes.status === 401) return;
+          if (!gameCatalogRes.ok) throw new Error('Failed to load game catalog');
+          const gameCatalog: { games: string[] } = await gameCatalogRes.json();
+
+          if (!cancelled) {
+            setSplashProgress(48);
+            setSplashStatus('Loading games & artwork...');
+          }
+
+          loadedGames = await Promise.all(
+            gameCatalog.games.map(async (jsonPath) => {
+              const r = await authFetch(resolveAppUrl(jsonPath));
+              if (!r.ok) throw new Error(`Failed to load ${jsonPath}`);
+              const data: GameEntry = await r.json();
+              return {
+                ...data,
+                iframeUrl: resolveAppUrl(data.iframeUrl),
+                thumbnailUrl: data.thumbnailUrl ? resolveAppUrl(data.thumbnailUrl) : undefined,
+                section: 'Games' as const,
+                jsonPath,
+              };
+            })
+          );
+        }
+
+        if (!cancelled) {
+          setSplashProgress(76);
+          setSplashStatus('Preparing apps & Unblocker extension...');
+        }
 
         const sectionFiles = [
           '/catalogs/movies.json',
@@ -252,7 +501,7 @@ export default function App() {
         ];
         const sectionResults = await Promise.all(
           sectionFiles.map(async (path) => {
-            const r = await fetch(resolveAppUrl(path));
+            const r = await authFetch(resolveAppUrl(path));
             if (!r.ok) return [];
             const data: { items?: GameEntry[] } = await r.json();
             return (data.items || []).map((item) => ({
@@ -266,11 +515,13 @@ export default function App() {
 
         if (!cancelled) {
           setBuiltInItems([...loadedGames, ...sectionResults.flat()]);
+          setSplashProgress(94);
           setError(null);
         }
       } catch (err) {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : 'Unable to load Noventra catalogs');
+          setSplashProgress(100);
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -280,7 +531,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [authUser?.id]);
 
   useEffect(() => {
     const onFsChange = () => {
@@ -313,6 +564,8 @@ export default function App() {
     setOmniboxValue(parsedRoute.type === 'web' ? parsedRoute.webUrl : currentUrl);
     if (activeItem) {
       document.title = `${activeItem.title} - Noventra`;
+    } else if (parsedRoute.type === 'admin') {
+      document.title = 'Admin Console - Noventra';
     } else if (parsedRoute.type === 'web') {
       document.title = `${parsedRoute.webUrl} - Noventra`;
     } else if (parsedRoute.type === 'search') {
@@ -323,6 +576,79 @@ export default function App() {
       document.title = 'New Tab - Noventra';
     }
   }, [currentUrl, activeItem, parsedRoute]);
+
+  useEffect(() => {
+    if (!authUser || !hasRestoredRouteRef.current) return;
+    const timer = window.setTimeout(() => {
+      saveUserLastRoute(currentUrl);
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [authUser, currentUrl]);
+
+  const hasPermission = (perm: UserPermission): boolean => {
+    if (!authUser) return false;
+    if (authUser.role === 'admin') return true;
+    return authUser.permissions.includes(perm);
+  };
+
+  const openAdminConsole = () => {
+    if (!authUser || authUser.role !== 'admin') return;
+    setAccountMenuOpen(false);
+    if (activeTab) {
+      navigateTab(activeTab.tabId, 'noventra://admin');
+    }
+  };
+
+  const handleAccountAuthenticated = (user: AuthUser) => {
+    rememberSavedUsername(user.username);
+    const restoredUrl = user.lastRoute || NEWTAB_URL;
+    const freshTab = createTab(restoredUrl);
+    setTabs([freshTab]);
+    setActiveTabId(freshTab.tabId);
+    hasRestoredRouteRef.current = true;
+    setAuthScreenMessage(null);
+    setAuthUser(user);
+    triggerEntrySplash(`Welcome back, ${user.username}...`);
+  };
+
+  const handleSignOut = async () => {
+    setAccountMenuOpen(false);
+    setAccountModalOpen(false);
+    setExtensionOpen(false);
+    setCreatorOpen(false);
+    setAddModalOpen(false);
+    setPendingDeleteItem(null);
+    await logoutSession();
+    hasRestoredRouteRef.current = false;
+    setSplashVisible(false);
+    setBuiltInItems([]);
+    setBackendAvailable(false);
+    setError(null);
+    setAuthUser(null);
+    setAuthScreenMessage(null);
+    const fresh = createTab(NEWTAB_URL);
+    setTabs([fresh]);
+    setActiveTabId(fresh.tabId);
+  };
+
+  const handleSessionExpired = (msg?: string) => {
+    setAccountMenuOpen(false);
+    setAccountModalOpen(false);
+    setExtensionOpen(false);
+    setCreatorOpen(false);
+    setAddModalOpen(false);
+    setPendingDeleteItem(null);
+    hasRestoredRouteRef.current = false;
+    setSplashVisible(false);
+    setBuiltInItems([]);
+    setBackendAvailable(false);
+    setError(null);
+    setAuthUser(null);
+    setAuthScreenMessage(msg || 'Your session expired. Please sign in again.');
+    const fresh = createTab(NEWTAB_URL);
+    setTabs([fresh]);
+    setActiveTabId(fresh.tabId);
+  };
 
   const recordRecent = (itemId: string) => {
     setRecentIds((prev) => [itemId, ...prev.filter((id) => id !== itemId)].slice(0, 8));
@@ -447,7 +773,7 @@ export default function App() {
       return;
     }
 
-    const secMatch = (['Games', 'AI'] as const).find(
+    const secMatch = (['Games', 'Apps', 'AI'] as const).find(
       (s) => s.toLowerCase() === raw.toLowerCase()
     );
     if (secMatch) {
@@ -548,8 +874,45 @@ export default function App() {
   const canGoForward = Boolean(activeTab && activeTab.historyIndex < activeTab.history.length - 1);
   const activeSection: NavSection = parsedRoute.type === 'newtab' ? parsedRoute.section : 'Home';
 
+  if (authChecking) {
+    return (
+      <div className="flex h-screen w-screen flex-col items-center justify-center bg-[#FAF5FF] text-[#1E1033] dark:bg-[#120B21] dark:text-[#F3E8FF]">
+        <NoventraLogo className="h-14 w-14 animate-pulse rounded-2xl" />
+      </div>
+    );
+  }
+
+  if (!authUser) {
+    return (
+      <AccountSelectScreen
+        isDark={isDark}
+        initialMessage={authScreenMessage}
+        onToggleTheme={() => setIsDark((d) => !d)}
+        onAuthenticated={handleAccountAuthenticated}
+      />
+    );
+  }
+
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#EDE9FE] text-[#1E1033] dark:bg-[#120B21] dark:text-[#F3E8FF]">
+      <AnimatePresence>
+        {splashVisible && (
+          <LoadingScreen
+            progress={splashProgress}
+            statusLabel={splashStatus}
+            onSkip={() => setSplashVisible(false)}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* Main workspace stays non-interactive while loading animation completes */}
+      <div
+        aria-hidden={splashVisible}
+        className={`flex h-full w-full flex-col overflow-hidden ${
+          splashVisible ? 'pointer-events-none select-none' : ''
+        }`}
+      >
+
       {/* Chrome Tab Strip */}
       <div className="relative z-30 flex h-[40px] shrink-0 items-end gap-1 bg-[#DDD6FE] px-2.5 pt-1.5 select-none dark:bg-[#120B21]">
         <div className="mb-1.5 flex shrink-0 items-center gap-1.5 px-1.5">
@@ -569,6 +932,7 @@ export default function App() {
 
             let tabTitle = 'New Tab';
             if (tabItem) tabTitle = tabItem.title;
+            else if (route.type === 'admin') tabTitle = 'Admin Console';
             else if (route.type === 'web') {
               try {
                 tabTitle = new URL(route.webUrl).hostname.replace(/^www\./, '');
@@ -600,8 +964,11 @@ export default function App() {
                       iconType={tabItem.iconType}
                       accentColor={tabItem.accentColor}
                       title={tabItem.title}
+                      thumbnailUrl={tabItem.thumbnailUrl}
                       variant="favicon"
                     />
+                  ) : route.type === 'admin' ? (
+                    <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#7C3AED] dark:text-[#C084FC]" />
                   ) : route.type === 'web' ? (
                     <Globe className="h-3.5 w-3.5 shrink-0 text-[#7C3AED] dark:text-[#C084FC]" />
                   ) : route.type === 'search' ? (
@@ -734,12 +1101,225 @@ export default function App() {
 
         {/* Right Toolbar Actions */}
         <div className="flex shrink-0 items-center gap-1">
+          {/* Noventra Unblocker Extension Button & Popover */}
+          <div ref={extensionMenuRef} className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setCreatorOpen(false);
+                setExtensionOpen((v) => !v);
+              }}
+              title="Noventra Unblocker Extension"
+              aria-label="Noventra Unblocker Extension"
+              aria-expanded={extensionOpen}
+              className={`inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold transition-colors ${
+                unblockerSettings.enabled
+                  ? 'bg-[#F3E8FF] text-[#5B21B6] hover:bg-[#E9D5FF] dark:bg-[#2E1D50] dark:text-[#E9D5FF] dark:hover:bg-[#3A2466]'
+                  : 'text-[#6B5B8A] hover:bg-[#F3E8FF] dark:text-[#C4B5FD] dark:hover:bg-[#34245C]'
+              }`}
+            >
+              <Puzzle className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden md:inline whitespace-nowrap">Unblocker</span>
+              <span
+                className={`text-[10px] font-bold uppercase ${
+                  unblockerSettings.enabled
+                    ? 'text-[#16A34A] dark:text-[#4ADE80]'
+                    : 'text-[#9CA3AF]'
+                }`}
+              >
+                {unblockerSettings.enabled ? 'ON' : 'OFF'}
+              </span>
+            </button>
+
+            <AnimatePresence>
+              {extensionOpen && (
+                <motion.div
+                  role="dialog"
+                  aria-label="Noventra Unblocker Extension"
+                  initial={{ opacity: 0, y: -8, scale: 0.96 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -6, scale: 0.96 }}
+                  transition={{ duration: 0.16, ease: 'easeOut' }}
+                  className="absolute right-0 z-50 mt-2.5 w-80 rounded-2xl border border-[#DDD6FE] bg-white/95 p-4 text-[#1E1033] shadow-2xl backdrop-blur-xl dark:border-[#4C2E82] dark:bg-[#1B1230]/95 dark:text-[#F3E8FF]"
+                >
+                  <div className="flex items-center justify-between border-b border-[#EDE9FE] pb-3 dark:border-[#2F214F]">
+                    <div className="flex items-center gap-2">
+                      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#7C3AED] text-white">
+                        {unblockerSettings.enabled ? (
+                          <ShieldCheck className="h-4 w-4" />
+                        ) : (
+                          <ShieldOff className="h-4 w-4" />
+                        )}
+                      </span>
+                      <div>
+                        <div className="text-xs font-bold">Noventra Unblocker</div>
+                        <div className="text-[11px] text-[#6B5B8A] dark:text-[#C4B5FD]">
+                          {backendAvailable
+                            ? 'Cloud Proxy Active'
+                            : unblockerSettings.customGateway
+                              ? 'Custom Gateway Active'
+                              : 'Direct Frame Mode'}
+                        </div>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setUnblockerSettings((prev) => ({ ...prev, enabled: !prev.enabled }))
+                      }
+                      className={`rounded-lg px-3 py-1 text-xs font-bold transition-colors ${
+                        unblockerSettings.enabled
+                          ? 'bg-[#16A34A] text-white hover:bg-[#15803D]'
+                          : 'bg-[#E5E7EB] text-[#374151] hover:bg-[#D1D5DB] dark:bg-[#2E1D50] dark:text-[#C4B5FD]'
+                      }`}
+                    >
+                      {unblockerSettings.enabled ? 'Enabled' : 'Disabled'}
+                    </button>
+                  </div>
+
+                  {!hasPermission('unblocker') ? (
+                    <div className="mt-3 rounded-xl border border-[#FCD34D] bg-[#FFFBEB] p-3 text-xs text-[#92400E] dark:border-[#78350F] dark:bg-[#2B1F0A] dark:text-[#FCD34D]">
+                      An administrator disabled Unblocker access for your account.
+                    </div>
+                  ) : (
+                  <div className="mt-3 space-y-3">
+                    <div>
+                      <div className="mb-1.5 text-[11px] font-semibold text-[#5B4B7A] dark:text-[#C4B5FD]">
+                        Routing Mode Across Noventra
+                      </div>
+                      <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#F3E8FF] p-1 dark:bg-[#120B21]">
+                        {(['auto', 'always', 'direct'] as UnblockerMode[]).map((m) => (
+                          <button
+                            key={m}
+                            type="button"
+                            onClick={() =>
+                              setUnblockerSettings((prev) => ({
+                                ...prev,
+                                enabled: m !== 'direct',
+                                mode: m,
+                              }))
+                            }
+                            className={`rounded-md py-1 text-[11px] font-semibold capitalize transition-colors ${
+                              unblockerSettings.mode === m
+                                ? 'bg-[#7C3AED] text-white shadow-xs'
+                                : 'text-[#5B4B7A] hover:text-[#1E1033] dark:text-[#C4B5FD] dark:hover:text-white'
+                            }`}
+                          >
+                            {m === 'auto' ? 'Smart' : m === 'always' ? 'Force All' : 'Direct'}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const target = extensionUrlInput.trim();
+                        if (!target) return;
+                        const direct = looksLikeWebUrl(target);
+                        if (direct) {
+                          openWebUrl(direct, false);
+                        } else {
+                          submitWebSearch(target, searchEngine);
+                        }
+                        setExtensionUrlInput('');
+                        setExtensionOpen(false);
+                      }}
+                      className="space-y-1.5"
+                    >
+                      <label className="block text-[11px] font-semibold text-[#5B4B7A] dark:text-[#C4B5FD]">
+                        Open Any Website Unblocked
+                      </label>
+                      <div className="flex gap-1.5">
+                        <input
+                          type="text"
+                          value={extensionUrlInput}
+                          onChange={(e) => setExtensionUrlInput(e.target.value)}
+                          placeholder="https://youtube.com or search..."
+                          className="min-w-0 flex-1 rounded-lg border border-[#DDD6FE] bg-[#FAF5FF] px-2.5 py-1.5 text-xs outline-none focus:border-[#7C3AED] dark:border-[#3E2A6E] dark:bg-[#120B21] dark:text-white"
+                        />
+                        <button
+                          type="submit"
+                          className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#7C3AED] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#6D28D9]"
+                        >
+                          Go
+                          <ArrowUpRight className="h-3 w-3" />
+                        </button>
+                      </div>
+                    </form>
+
+                    <div>
+                      <div className="mb-1.5 text-[11px] font-semibold text-[#5B4B7A] dark:text-[#C4B5FD]">
+                        Quick Launch Inside Noventra
+                      </div>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {[
+                          { label: 'YouTube', id: 'youtube' },
+                          { label: 'TikTok', id: 'tiktok' },
+                          { label: 'Snapchat', id: 'snapchat' },
+                          { label: 'Discord', id: 'discord' },
+                          { label: 'Spotify', id: 'spotify' },
+                          { label: 'ChatGPT', id: 'chatgpt' },
+                        ].map((shortcut) => {
+                          const targetItem = allItems.find((i) => i.id === shortcut.id);
+                          return (
+                            <button
+                              key={shortcut.id}
+                              type="button"
+                              onClick={() => {
+                                if (targetItem) {
+                                  openItem(targetItem, false);
+                                  setExtensionOpen(false);
+                                }
+                              }}
+                              className="rounded-lg border border-[#EDE9FE] bg-[#FAF5FF] px-2 py-1.5 text-[11px] font-medium text-[#2E1065] transition-colors hover:border-[#8B5CF6] hover:bg-[#F3E8FF] dark:border-[#2F214F] dark:bg-[#120B21] dark:text-[#E9D5FF] dark:hover:bg-[#2E1D50]"
+                            >
+                              {shortcut.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-[11px] font-semibold text-[#5B4B7A] dark:text-[#C4B5FD]">
+                        Custom Proxy Gateway (optional)
+                      </label>
+                      <input
+                        type="url"
+                        value={unblockerSettings.customGateway}
+                        onChange={(e) =>
+                          setUnblockerSettings((prev) => ({
+                            ...prev,
+                            customGateway: e.target.value,
+                          }))
+                        }
+                        placeholder="https://your-proxy.example/api/web?url="
+                        className="w-full rounded-lg border border-[#DDD6FE] bg-[#FAF5FF] px-2.5 py-1.5 font-mono text-[11px] outline-none focus:border-[#7C3AED] dark:border-[#3E2A6E] dark:bg-[#120B21] dark:text-white"
+                      />
+                    </div>
+                  </div>
+                  )}
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+
           <button
             type="button"
-            onClick={() => setAddModalOpen(true)}
-            title="Add by Link or HTML"
+            onClick={() => {
+              if (!hasPermission('custom_links')) return;
+              setAddModalOpen(true);
+            }}
+            disabled={!hasPermission('custom_links')}
+            title={
+              hasPermission('custom_links')
+                ? 'Add by Link or HTML'
+                : 'Custom Links disabled for your account'
+            }
             aria-label="Add by Link or HTML"
-            className="flex h-8 w-8 items-center justify-center rounded-full text-[#4C1D95] hover:bg-[#F3E8FF] dark:text-[#E9D5FF] dark:hover:bg-[#34245C]"
+            className="flex h-8 w-8 items-center justify-center rounded-full text-[#4C1D95] hover:bg-[#F3E8FF] disabled:opacity-35 dark:text-[#E9D5FF] dark:hover:bg-[#34245C]"
           >
             <Plus className="h-4 w-4" />
           </button>
@@ -766,13 +1346,123 @@ export default function App() {
             {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
 
+          {/* Separate ADMIN Option (Strictly displayed ONLY to authenticated Administrators) */}
+          {authUser.role === 'admin' && (
+            <button
+              type="button"
+              onClick={openAdminConsole}
+              title="Open Private Admin Control Panel"
+              className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-bold uppercase tracking-wider transition-colors whitespace-nowrap ${
+                parsedRoute.type === 'admin'
+                  ? 'border-red-600 bg-red-600 text-white shadow-xs'
+                  : 'border-red-200 bg-red-50 text-red-600 hover:bg-red-100 dark:border-red-900/70 dark:bg-red-950/50 dark:text-red-400 dark:hover:bg-red-900/60'
+              }`}
+            >
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+              <span>ADMIN</span>
+            </button>
+          )}
+
+          {/* Authenticated Account Control */}
+          <div ref={accountMenuRef} className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setCreatorOpen(false);
+                setExtensionOpen(false);
+                setAccountMenuOpen((v) => !v);
+              }}
+              aria-expanded={accountMenuOpen}
+              className="inline-flex h-9 items-center gap-2 rounded-full bg-[#F3E8FF] px-3 text-left transition-colors hover:bg-[#E9D5FF] whitespace-nowrap dark:bg-[#2E1D50] dark:hover:bg-[#3A2466]"
+            >
+              {authUser.role === 'admin' ? (
+                <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-red-600 dark:text-red-400" />
+              ) : (
+                <User className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+              )}
+              <div className="leading-tight">
+                <div
+                  className={`text-[9px] font-bold uppercase tracking-wider ${
+                    authUser.role === 'admin'
+                      ? 'text-red-600 dark:text-red-400'
+                      : 'text-emerald-600 dark:text-emerald-400'
+                  }`}
+                >
+                  {authUser.role === 'admin' ? 'ADMIN' : 'MEMBER'}
+                </div>
+                <div className="max-w-[96px] truncate text-[11px] font-semibold text-[#1E1033] dark:text-white">
+                  {authUser.username}
+                </div>
+              </div>
+            </button>
+
+            <AnimatePresence>
+              {accountMenuOpen && (
+                <motion.div
+                  role="menu"
+                  initial={{ opacity: 0, y: -8, scale: 0.96 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -6, scale: 0.96 }}
+                  transition={{ duration: 0.15, ease: 'easeOut' }}
+                  className="absolute right-0 z-50 mt-2.5 w-60 overflow-hidden rounded-2xl border border-[#DDD6FE] bg-white p-2 text-[#1E1033] shadow-2xl dark:border-[#4C2E82] dark:bg-[#1B1230] dark:text-[#F3E8FF]"
+                >
+                  <div className="border-b border-[#EDE9FE] px-3 py-2.5 dark:border-[#2F214F]">
+                    <RankUsernameStack
+                      role={authUser.role}
+                      username={authUser.username}
+                      align="left"
+                    />
+                  </div>
+
+                  <div className="mt-1 space-y-0.5">
+                    {authUser.role === 'admin' && (
+                      <button
+                        type="button"
+                        onClick={openAdminConsole}
+                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-bold uppercase tracking-wider text-red-600 transition-colors hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40"
+                      >
+                        <ShieldCheck className="h-4 w-4 shrink-0" />
+                        <span>ADMIN</span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAccountMenuOpen(false);
+                        setAccountModalOpen(true);
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium transition-colors hover:bg-[#F3E8FF] dark:hover:bg-[#2E1D50]"
+                    >
+                      <KeyRound className="h-4 w-4 shrink-0 text-[#7C3AED] dark:text-[#C084FC]" />
+                      <span>Account & Password</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleSignOut}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-[#B91C1C] transition-colors hover:bg-[#FEF2F2] dark:text-[#FCA5A5] dark:hover:bg-[#2A1215]"
+                    >
+                      <LogOut className="h-4 w-4 shrink-0" />
+                      <span>Sign Out / Switch Account</span>
+                    </button>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+
           {/* Top-Right Profile / Creator Button */}
           <div ref={creatorMenuRef} className="relative ml-0.5">
             <motion.button
               type="button"
               whileHover={{ scale: 1.07 }}
               whileTap={{ scale: 0.94 }}
-              onClick={() => setCreatorOpen((v) => !v)}
+              onClick={() => {
+                setExtensionOpen(false);
+                setAccountMenuOpen(false);
+                setCreatorOpen((v) => !v);
+              }}
               title="Noventra Creator"
               aria-label="Open creator credits"
               aria-expanded={creatorOpen}
@@ -861,6 +1551,7 @@ export default function App() {
               iconType={item.iconType}
               accentColor={item.accentColor}
               title={item.title}
+              thumbnailUrl={item.thumbnailUrl}
               variant="favicon"
             />
             <span>{item.title}</span>
@@ -869,10 +1560,18 @@ export default function App() {
 
         <button
           type="button"
-          onClick={() => setAddModalOpen(true)}
-          title="Add by Link or HTML"
+          onClick={() => {
+            if (!hasPermission('custom_links')) return;
+            setAddModalOpen(true);
+          }}
+          disabled={!hasPermission('custom_links')}
+          title={
+            hasPermission('custom_links')
+              ? 'Add by Link or HTML'
+              : 'Custom Links disabled for your account'
+          }
           aria-label="Add by Link or HTML"
-          className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[#4C1D95] hover:bg-[#F3E8FF] dark:text-[#E9D5FF] dark:hover:bg-[#34245C]"
+          className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[#4C1D95] hover:bg-[#F3E8FF] disabled:opacity-35 dark:text-[#E9D5FF] dark:hover:bg-[#34245C]"
         >
           <Plus className="h-3.5 w-3.5" />
         </button>
@@ -918,9 +1617,17 @@ export default function App() {
           <div className="px-2.5 pb-2.5">
             <button
               type="button"
-              onClick={() => setAddModalOpen(true)}
-              title="Add by Link or HTML"
-              className={`flex items-center gap-2.5 rounded-2xl border border-[#DDD6FE] bg-white px-3.5 py-2.5 text-sm font-semibold text-[#2E1065] shadow-sm transition-shadow hover:shadow-md dark:border-[#4C2E82] dark:bg-[#261942] dark:text-white ${
+              onClick={() => {
+                if (!hasPermission('custom_links')) return;
+                setAddModalOpen(true);
+              }}
+              disabled={!hasPermission('custom_links')}
+              title={
+                hasPermission('custom_links')
+                  ? 'Add by Link or HTML'
+                  : 'Custom Links disabled for your account'
+              }
+              className={`flex items-center gap-2.5 rounded-2xl border border-[#DDD6FE] bg-white px-3.5 py-2.5 text-sm font-semibold text-[#2E1065] shadow-sm transition-shadow hover:shadow-md disabled:opacity-45 dark:border-[#4C2E82] dark:bg-[#261942] dark:text-white ${
                 sidebarCollapsed ? 'mx-auto h-11 w-11 justify-center px-0' : 'w-full'
               }`}
             >
@@ -932,7 +1639,7 @@ export default function App() {
           <nav className="flex flex-1 flex-col gap-1 px-2.5 py-1 overflow-y-auto">
             {SIDEBAR_SECTIONS.map((sec) => {
               const isSelected = parsedRoute.type === 'newtab' && activeSection === sec;
-              const isSoonSection = sec === 'Movies' || sec === 'Apps' || sec === 'Anime';
+              const isSoonSection = sec === 'Movies' || sec === 'Anime';
               return (
                 <React.Fragment key={sec}>
                   {sec === 'Movies' && (
@@ -945,10 +1652,6 @@ export default function App() {
                         SOON
                       </div>
                     </div>
-                  )}
-
-                  {sec === 'AI' && (
-                    <div className="my-2 border-t border-[#D8B4FE] dark:border-[#3B2663]" />
                   )}
 
                   <button
@@ -999,7 +1702,22 @@ export default function App() {
             })}
           </nav>
 
-          <div className="border-t border-[#EDE9FE] p-2.5 dark:border-[#34245C]">
+          <div className="space-y-1 border-t border-[#EDE9FE] p-2.5 dark:border-[#34245C]">
+            {authUser.role === 'admin' && (
+              <button
+                type="button"
+                onClick={openAdminConsole}
+                title="ADMIN Control Panel"
+                className={`flex w-full items-center gap-3 rounded-full px-3 py-2 text-[13px] font-bold uppercase tracking-wider transition-colors ${
+                  parsedRoute.type === 'admin'
+                    ? 'bg-red-600 text-white shadow-sm'
+                    : 'text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40'
+                } ${sidebarCollapsed ? 'justify-center px-0' : ''}`}
+              >
+                <ShieldCheck className="h-4 w-4 shrink-0" />
+                {!sidebarCollapsed && <span className="truncate">ADMIN</span>}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => selectSection('Home')}
@@ -1025,22 +1743,95 @@ export default function App() {
               : 'relative min-w-0 flex-1 overflow-hidden'
           }
         >
-          {activeItem ? (
-            <GameViewport
-              game={activeItem}
-              reloadKey={activeTab?.reloadKey || 0}
-              isFullscreen={isFullscreen}
-              onReload={handleReload}
-              onToggleFullscreen={toggleFullscreen}
-              onOpenAddModal={() => setAddModalOpen(true)}
-            />
+          {parsedRoute.type === 'admin' ? (
+            authUser?.role === 'admin' ? (
+              <AdminDashboard
+                currentUser={authUser}
+                onSessionExpired={handleSessionExpired}
+              />
+            ) : (
+              <div className="flex h-full items-center justify-center bg-[#FAF5FF] p-6 text-center dark:bg-[#140D24]">
+                <div className="max-w-sm rounded-2xl border border-[#DDD6FE] bg-white p-6 dark:border-[#34245C] dark:bg-[#1E1433]">
+                  <ShieldAlert className="mx-auto h-9 w-9 text-[#DC2626] dark:text-[#F87171]" />
+                  <h2 className="mt-3 font-display text-base font-bold">
+                    Administrator Access Required
+                  </h2>
+                  <p className="mt-1.5 text-xs text-[#5B4B7A] dark:text-[#C4B5FD]">
+                    Only authorized administrator accounts can access the Admin Account Console.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => selectSection('Home')}
+                    className="mt-4 rounded-lg bg-[#7C3AED] px-4 py-2 text-xs font-semibold text-white hover:bg-[#6D28D9]"
+                  >
+                    Return Home
+                  </button>
+                </div>
+              </div>
+            )
+          ) : activeItem ? (
+            (() => {
+              const sec = activeItem.section || 'Games';
+              const permKey: UserPermission =
+                sec === 'Apps' ? 'apps' : sec === 'AI' ? 'ai' : 'games';
+              if (!hasPermission(permKey)) {
+                return (
+                  <div className="flex h-full items-center justify-center bg-[#FAF5FF] p-6 text-center dark:bg-[#140D24]">
+                    <div className="max-w-sm rounded-2xl border border-[#DDD6FE] bg-white p-6 dark:border-[#34245C] dark:bg-[#1E1433]">
+                      <ShieldAlert className="mx-auto h-8 w-8 text-[#D97706] dark:text-[#FBBF24]" />
+                      <h2 className="mt-3 font-display text-base font-bold">
+                        Access Restricted
+                      </h2>
+                      <p className="mt-1.5 text-xs text-[#5B4B7A] dark:text-[#C4B5FD]">
+                        An administrator disabled {sec} access for your account.
+                      </p>
+                    </div>
+                  </div>
+                );
+              }
+              return (
+                <GameViewport
+                  game={activeItem}
+                  reloadKey={activeTab?.reloadKey || 0}
+                  isFullscreen={isFullscreen}
+                  unblockerSettings={
+                    hasPermission('unblocker')
+                      ? unblockerSettings
+                      : { enabled: false, mode: 'direct', customGateway: '' }
+                  }
+                  backendAvailable={backendAvailable && hasPermission('unblocker')}
+                  onReload={handleReload}
+                  onToggleFullscreen={toggleFullscreen}
+                  onOpenAddModal={() => {
+                    if (hasPermission('custom_links')) setAddModalOpen(true);
+                  }}
+                  onOpenWebUrl={(webUrl) => openWebUrl(webUrl, false)}
+                />
+              );
+            })()
           ) : parsedRoute.type === 'web' ? (
-            <WebViewport
-              url={parsedRoute.webUrl}
-              reloadKey={activeTab?.reloadKey || 0}
-              onNavigateUrl={(nextUrl) => openWebUrl(nextUrl, false)}
-              onReload={handleReload}
-            />
+            !hasPermission('unblocker') ? (
+              <div className="flex h-full items-center justify-center bg-[#FAF5FF] p-6 text-center dark:bg-[#140D24]">
+                <div className="max-w-sm rounded-2xl border border-[#DDD6FE] bg-white p-6 dark:border-[#34245C] dark:bg-[#1E1433]">
+                  <ShieldAlert className="mx-auto h-8 w-8 text-[#D97706] dark:text-[#FBBF24]" />
+                  <h2 className="mt-3 font-display text-base font-bold">
+                    Unblocker Access Restricted
+                  </h2>
+                  <p className="mt-1.5 text-xs text-[#5B4B7A] dark:text-[#C4B5FD]">
+                    An administrator disabled web unblocker access for your account.
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <WebViewport
+                url={parsedRoute.webUrl}
+                reloadKey={activeTab?.reloadKey || 0}
+                unblockerSettings={unblockerSettings}
+                backendAvailable={backendAvailable}
+                onNavigateUrl={(nextUrl) => openWebUrl(nextUrl, false)}
+                onReload={handleReload}
+              />
+            )
           ) : parsedRoute.type === 'search' ? (
             <SearchResultsPage
               key={`${parsedRoute.engine}-${parsedRoute.query}-${activeTab?.reloadKey || 0}`}
@@ -1070,13 +1861,22 @@ export default function App() {
               onSubmitWebSearch={submitWebSearch}
               onOpenGame={openItem}
               onToggleBookmark={toggleBookmark}
-              onOpenAddModal={() => setAddModalOpen(true)}
+              onOpenAddModal={() => {
+                if (hasPermission('custom_links')) setAddModalOpen(true);
+              }}
               onDeleteItem={requestDeleteItem}
               onRestoreDefaults={handleRestoreDefaults}
             />
           )}
         </main>
       </div>
+
+      {accountModalOpen && authUser && (
+        <AccountModal
+          user={authUser}
+          onClose={() => setAccountModalOpen(false)}
+        />
+      )}
 
       {addModalOpen && (
         <AddGameModal
@@ -1122,6 +1922,7 @@ export default function App() {
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

@@ -9,7 +9,8 @@
       "controls": "+1 Episode · Filter by Watching / Completed",
       "iframeUrl": "/apps/anime-tracker/index.html",
       "accentColor": "#DB2777",
-      "iconType": "anime-list"
+      "iconType": "anime-list",
+      "thumbnailUrl": "/logos/anime-tracker.svg"
     },
     {
       "id": "anime-quiz",
@@ -20,7 +21,8 @@
       "controls": "Click choices to answer",
       "iframeUrl": "/apps/anime-quiz/index.html",
       "accentColor": "#9333EA",
-      "iconType": "anime-quiz"
+      "iconType": "anime-quiz",
+      "thumbnailUrl": "/logos/anime-quiz.svg"
     },
     {
       "id": "sketch-pad",
@@ -31,7 +33,8 @@
       "controls": "Click & drag to draw · Download PNG",
       "iframeUrl": "/apps/sketch-pad/index.html",
       "accentColor": "#7E22CE",
-      "iconType": "anime-sketch"
+      "iconType": "anime-sketch",
+      "thumbnailUrl": "/logos/sketch-pad.svg"
     }
   ]
 }

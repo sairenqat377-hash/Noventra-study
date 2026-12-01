@@ -1,0 +1,12 @@
+{
+  "id": "narrow-one",
+  "title": "Narrow One",
+  "category": "Shooter",
+  "description": "3D medieval capture-the-flag archery arena across castles and forts.",
+  "controls": "WASD / Mouse Bow Aim",
+  "iframeUrl": "https://narrow.one/",
+  "accentColor": "#15803D",
+  "iconType": "narrow-one",
+  "year": "2026",
+  "thumbnailUrl": "/logos/narrow-one.png"
+}

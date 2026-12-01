@@ -1,0 +1,12 @@
+{
+  "id": "vex-8",
+  "title": "Vex 8",
+  "category": "Platformer",
+  "description": "Acrobatic stickman parkour packed with traps, checkpoints, and infinite runner mode.",
+  "controls": "WASD / Arrow Keys",
+  "iframeUrl": "https://ubg98.github.io/Vex8/",
+  "accentColor": "#7C3AED",
+  "iconType": "vex-8",
+  "year": "2026",
+  "thumbnailUrl": "/logos/vex-8.png"
+}

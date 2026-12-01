@@ -7,5 +7,6 @@
   "iframeUrl": "https://classic.minecraft.net/",
   "accentColor": "#16A34A",
   "iconType": "minecraft",
-  "year": "2026"
+  "year": "2026",
+  "thumbnailUrl": "/logos/minecraft-classic.jpg"
 }

@@ -1,0 +1,12 @@
+{
+  "id": "tiny-fishing",
+  "title": "Tiny Fishing",
+  "category": "Idle",
+  "description": "Cast deeper lines, hook rare fish, and upgrade your rod and depth limits.",
+  "controls": "Click & Drag Hook",
+  "iframeUrl": "https://ubg98.github.io/TinyFishing/",
+  "accentColor": "#0EA5E9",
+  "iconType": "fishing",
+  "year": "2026",
+  "thumbnailUrl": "/logos/tiny-fishing.png"
+}

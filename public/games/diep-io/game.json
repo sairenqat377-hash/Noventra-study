@@ -1,0 +1,12 @@
+{
+  "id": "diep-io",
+  "title": "Diep.io",
+  "category": "Shooter",
+  "description": "Level up your geometric tank, pick cannon classes, and dominate the arena.",
+  "controls": "WASD / Mouse Aim & Shoot",
+  "iframeUrl": "https://diep.io/",
+  "accentColor": "#0284C7",
+  "iconType": "diep",
+  "year": "2026",
+  "thumbnailUrl": "/logos/diep-io.png"
+}

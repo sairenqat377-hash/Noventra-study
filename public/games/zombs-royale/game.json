@@ -1,0 +1,12 @@
+{
+  "id": "zombs-royale",
+  "title": "ZombsRoyale.io",
+  "category": "Battle Royale",
+  "description": "100-player 2D top-down battle royale with loot chests, squads, and shrinking storm.",
+  "controls": "WASD / Mouse / E / R",
+  "iframeUrl": "https://zombsroyale.io/",
+  "accentColor": "#7C3AED",
+  "iconType": "zombs",
+  "year": "2026",
+  "thumbnailUrl": "/logos/zombs-royale.png"
+}

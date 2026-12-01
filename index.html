@@ -21,6 +21,13 @@
       href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
+    <script>
+      try {
+        if (localStorage.getItem('noventra_theme_v1') !== 'light') {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (e) {}
+    </script>
   </head>
   <body class="antialiased selection:bg-[#E9D5FF] selection:text-[#2E1065] dark:selection:bg-[#581C87] dark:selection:text-[#F3E8FF]">
     <div id="root"></div>

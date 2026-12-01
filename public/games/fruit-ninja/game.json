@@ -1,0 +1,12 @@
+{
+  "id": "fruit-ninja",
+  "title": "Fruit Ninja",
+  "category": "Arcade",
+  "description": "Swipe cleanly through flying fruit combos while avoiding explosive bombs.",
+  "controls": "Mouse / Touch Swipe",
+  "iframeUrl": "https://ubg98.github.io/FruitNinja/",
+  "accentColor": "#16A34A",
+  "iconType": "fruit-ninja",
+  "year": "2026",
+  "thumbnailUrl": "/logos/fruit-ninja.jpg"
+}

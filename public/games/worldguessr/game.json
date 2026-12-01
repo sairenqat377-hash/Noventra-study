@@ -7,5 +7,6 @@
   "iframeUrl": "https://script.google.com/macros/s/AKfycbwaYM38RkdMS9qMFsWv4-65MVuvoaBU1GlKi9IXqlB9tatQH5VOPjlPz07Cl4U9wxhl/exec",
   "accentColor": "#2563EB",
   "iconType": "worldguessr",
-  "year": "2026"
+  "year": "2026",
+  "thumbnailUrl": "/logos/worldguessr.png"
 }

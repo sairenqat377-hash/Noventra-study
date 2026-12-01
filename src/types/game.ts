@@ -2,6 +2,14 @@ export type NavSection = 'Home' | 'Games' | 'Movies' | 'Apps' | 'Anime' | 'AI';
 
 export type SearchEngine = 'google' | 'duckduckgo';
 
+export type UnblockerMode = 'auto' | 'always' | 'direct';
+
+export interface UnblockerSettings {
+  enabled: boolean;
+  mode: UnblockerMode;
+  customGateway: string;
+}
+
 export type GameIconType =
   | 'dino'
   | '2048'
@@ -17,6 +25,20 @@ export type GameIconType =
   | 'app-notes'
   | 'app-timer'
   | 'app-synth'
+  | 'app-unblocker'
+  | 'app-snapchat'
+  | 'app-tiktok'
+  | 'app-youtube'
+  | 'app-discord'
+  | 'app-spotify'
+  | 'app-instagram'
+  | 'app-twitch'
+  | 'app-photopea'
+  | 'app-excalidraw'
+  | 'app-desmos'
+  | 'app-geogebra'
+  | 'app-wikipedia'
+  | 'app-webamp'
   | 'anime-list'
   | 'anime-quiz'
   | 'anime-sketch'
@@ -42,6 +64,32 @@ export type GameIconType =
   | 'hole-io'
   | 'alchemy'
   | 'sandspiel'
+  | 'subway-surfers'
+  | '1v1-lol'
+  | 'geometry-dash'
+  | 'basketball'
+  | 'run-3'
+  | 'ovo'
+  | 'rooftop'
+  | 'boxing'
+  | 'vex-8'
+  | 'fruit-ninja'
+  | 'mr-bullet'
+  | 'fishing'
+  | 'soccer'
+  | 'bloxd'
+  | 'slither'
+  | 'diep'
+  | 'skribbl'
+  | 'ev-io'
+  | 'kirka'
+  | 'deadshot'
+  | 'narrow-one'
+  | 'zombs'
+  | 'yohoho'
+  | 'territorial'
+  | 'drift'
+  | 'chess'
   | 'custom';
 
 export interface GameEntry {
@@ -54,6 +102,7 @@ export interface GameEntry {
   iframeUrl: string;
   htmlContent?: string;
   sandbox?: string;
+  useProxy?: boolean;
   externalLaunch?: boolean;
   accentColor: string;
   iconType?: GameIconType;

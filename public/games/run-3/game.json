@@ -1,0 +1,12 @@
+{
+  "id": "run-3",
+  "title": "Run 3",
+  "category": "Runner",
+  "description": "Sprint and rotate gravity across crumbling space tunnels with unlockable runners.",
+  "controls": "WASD / Arrow Keys / Space",
+  "iframeUrl": "https://ubg98.github.io/Run3/",
+  "accentColor": "#8B5CF6",
+  "iconType": "run-3",
+  "year": "2026",
+  "thumbnailUrl": "/logos/run-3.png"
+}

@@ -1,0 +1,12 @@
+{
+  "id": "chess",
+  "title": "Chess",
+  "category": "Strategy",
+  "description": "Play classic chess against adjustable AI skill levels directly in your browser.",
+  "controls": "Mouse Click Pieces",
+  "iframeUrl": "https://playpager.com/embed/chess/index.html",
+  "accentColor": "#6D28D9",
+  "iconType": "chess",
+  "year": "2026",
+  "thumbnailUrl": "/logos/chess.png"
+}

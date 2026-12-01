@@ -1,0 +1,12 @@
+{
+  "id": "yohoho-io",
+  "title": "YoHoHo.io",
+  "category": "Battle Royale",
+  "description": "Pirate island brawler where collecting doubloons grows your pirate and blade.",
+  "controls": "Mouse / Space Charge Attack",
+  "iframeUrl": "https://yohoho.io/",
+  "accentColor": "#B45309",
+  "iconType": "yohoho",
+  "year": "2026",
+  "thumbnailUrl": "/logos/yohoho-io.jpg"
+}

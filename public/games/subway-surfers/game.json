@@ -1,0 +1,12 @@
+{
+  "id": "subway-surfers",
+  "title": "Subway Surfers",
+  "category": "Runner",
+  "description": "Dash through the subway tracks, dodge oncoming trains, and collect coins on hoverboards.",
+  "controls": "WASD / Arrow Keys / Space",
+  "iframeUrl": "https://ubg98.github.io/SubwaySurfers/",
+  "accentColor": "#F59E0B",
+  "iconType": "subway-surfers",
+  "year": "2026",
+  "thumbnailUrl": "/logos/subway-surfers.jpg"
+}

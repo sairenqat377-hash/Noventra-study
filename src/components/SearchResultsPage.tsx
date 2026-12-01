@@ -4,6 +4,7 @@ import { GameEntry, SearchEngine } from '../types/game';
 import { SearchEngineLogo } from './SectionLogos';
 import { GameArtwork } from './GameArtwork';
 import { LivelyBackground } from './LivelyBackground';
+import { authFetch } from '../utils/authApi';
 
 interface WebResult {
   title: string;
@@ -53,9 +54,12 @@ export const SearchResultsPage: React.FC<SearchResultsPageProps> = ({
     async function run() {
       setLoading(true);
       try {
-        const res = await fetch(
+        const res = await authFetch(
           `/api/search?q=${encodeURIComponent(query)}&engine=${encodeURIComponent(engine)}`
         );
+        if (!res.ok) {
+          throw new Error('Search requires authentication');
+        }
         const data = await res.json();
         if (!cancelled) {
           setInstant(data.instant || null);
@@ -194,6 +198,7 @@ export const SearchResultsPage: React.FC<SearchResultsPageProps> = ({
                       iconType={item.iconType}
                       accentColor={item.accentColor}
                       title={item.title}
+                      thumbnailUrl={item.thumbnailUrl}
                       variant="favicon"
                     />
                     <div className="min-w-0 flex-1">

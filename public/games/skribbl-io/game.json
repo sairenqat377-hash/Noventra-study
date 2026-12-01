@@ -1,0 +1,12 @@
+{
+  "id": "skribbl-io",
+  "title": "Skribbl.io",
+  "category": "Multiplayer",
+  "description": "Draw prompts and race friends to guess the secret word in multiplayer lobbies.",
+  "controls": "Mouse Draw / Keyboard Chat",
+  "iframeUrl": "https://skribbl.io/",
+  "accentColor": "#2563EB",
+  "iconType": "skribbl",
+  "year": "2026",
+  "thumbnailUrl": "/logos/skribbl-io.png"
+}

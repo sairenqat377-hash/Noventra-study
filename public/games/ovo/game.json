@@ -1,0 +1,12 @@
+{
+  "id": "ovo",
+  "title": "OvO",
+  "category": "Platformer",
+  "description": "Master slide-jumps, wall-kicks, and speedrun momentum across precision levels.",
+  "controls": "Arrow Keys / Down to Slide",
+  "iframeUrl": "https://ubg98.github.io/OvO/",
+  "accentColor": "#475569",
+  "iconType": "ovo",
+  "year": "2026",
+  "thumbnailUrl": "/logos/ovo.png"
+}

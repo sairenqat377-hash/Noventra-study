@@ -1,0 +1,12 @@
+{
+  "id": "drift-io",
+  "title": "Drift.io",
+  "category": "Racing",
+  "description": "High-speed arcade drifting across circuits with nitro boosts and multiplayer races.",
+  "controls": "WASD / Arrow Keys / Space",
+  "iframeUrl": "https://drift.io/",
+  "accentColor": "#E11D48",
+  "iconType": "drift",
+  "year": "2026",
+  "thumbnailUrl": "/logos/drift-io.webp"
+}

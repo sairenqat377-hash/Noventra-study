@@ -1,0 +1,12 @@
+{
+  "id": "ev-io",
+  "title": "Ev.io",
+  "category": "Shooter",
+  "description": "Fast sci-fi browser FPS featuring double-jumps, teleport abilities, and arena modes.",
+  "controls": "WASD / Mouse / Space / Q",
+  "iframeUrl": "https://ev.io/",
+  "accentColor": "#06B6D4",
+  "iconType": "ev-io",
+  "year": "2026",
+  "thumbnailUrl": "/logos/ev-io.png"
+}

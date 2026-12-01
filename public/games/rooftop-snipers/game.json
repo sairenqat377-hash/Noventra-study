@@ -1,0 +1,12 @@
+{
+  "id": "rooftop-snipers",
+  "title": "Rooftop Snipers",
+  "category": "Action",
+  "description": "Physics-based two-button rooftop duel where timing your jump and shot sends rivals flying.",
+  "controls": "W / E (P1) · I / O (P2)",
+  "iframeUrl": "https://ubg98.github.io/RooftopSnipers/",
+  "accentColor": "#DC2626",
+  "iconType": "rooftop",
+  "year": "2026",
+  "thumbnailUrl": "/logos/rooftop-snipers.jpg"
+}

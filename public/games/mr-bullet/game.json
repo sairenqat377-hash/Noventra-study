@@ -1,0 +1,12 @@
+{
+  "id": "mr-bullet",
+  "title": "Mr Bullet",
+  "category": "Puzzle",
+  "description": "Use ricochet angles and physics objects to take out targets with minimal ammo.",
+  "controls": "Mouse Aim & Click",
+  "iframeUrl": "https://ubg98.github.io/MrBullet/",
+  "accentColor": "#D97706",
+  "iconType": "mr-bullet",
+  "year": "2026",
+  "thumbnailUrl": "/logos/mr-bullet.jpg"
+}

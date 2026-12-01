@@ -1,0 +1,12 @@
+{
+  "id": "1v1-lol",
+  "title": "1v1.LOL",
+  "category": "Shooter",
+  "description": "Fast-paced 1v1 building and third-person battle arena with instant matchmaking.",
+  "controls": "WASD / Mouse / Build Keys",
+  "iframeUrl": "https://ubg17.github.io/1v1LOL/",
+  "accentColor": "#3B82F6",
+  "iconType": "1v1-lol",
+  "year": "2026",
+  "thumbnailUrl": "/logos/1v1-lol.jpg"
+}

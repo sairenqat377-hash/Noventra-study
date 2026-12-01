@@ -32,20 +32,44 @@
     </noscript>
     <script type="module" src="./src/main.tsx"></script>
     <script>
-      window.addEventListener('DOMContentLoaded', function () {
-        setTimeout(function () {
-          var root = document.getElementById('root');
-          if (root && root.children.length === 0) {
-            root.innerHTML =
-              '<div style="font-family:system-ui,sans-serif;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:#120b21;color:#f3e8ff;text-align:center;">' +
-              '<div style="max-width:480px;background:#1e1433;border:1px solid #4c2e82;border-radius:18px;padding:28px;">' +
-              '<h1 style="margin:0 0 10px;font-size:22px;">Noventra needs a built deployment</h1>' +
-              '<p style="margin:0 0 14px;font-size:14px;line-height:1.5;color:#c4b5fd;">GitHub Pages is currently serving the raw source <code>index.html</code> instead of the built <code>dist/</code> bundle.</p>' +
-              '<p style="margin:0;font-size:13px;line-height:1.5;color:#ddd6fe;">In your GitHub repo, open <strong>Settings → Pages → Build and deployment → Source</strong> and select <strong>GitHub Actions</strong> (using the included <code>.github/workflows/deploy.yml</code> workflow).</p>' +
-              '</div></div>';
+      (function () {
+        var hasRawEntry = !!document.querySelector('script[src*="src/main.tsx"]');
+        var hasViteDev = !!document.querySelector(
+          'script[src*="@vite/client"], script[src*="@react-refresh"]'
+        );
+        if (!hasRawEntry || hasViteDev) return;
+
+        var root = document.getElementById('root');
+        var qh = window.location.search + window.location.hash;
+
+        function tryTarget(paths, idx) {
+          if (idx >= paths.length) {
+            if (root && root.children.length === 0) {
+              root.innerHTML =
+                '<div style="font-family:system-ui,sans-serif;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:#120b21;color:#f3e8ff;text-align:center;">' +
+                '<div style="max-width:480px;background:#1e1433;border:1px solid #4c2e82;border-radius:18px;padding:28px;">' +
+                '<h1 style="margin:0 0 10px;font-size:22px;">Noventra needs a built deployment</h1>' +
+                '<p style="margin:0;font-size:13px;line-height:1.5;color:#ddd6fe;">Run <code>npm run build</code> or switch GitHub Pages Source to <strong>GitHub Actions</strong>.</p>' +
+                '</div></div>';
+            }
+            return;
           }
-        }, 1800);
-      });
+
+          fetch(paths[idx] + 'index.html', { method: 'HEAD' })
+            .then(function (r) {
+              if (r.ok) {
+                window.location.replace(paths[idx] + qh);
+              } else {
+                tryTarget(paths, idx + 1);
+              }
+            })
+            .catch(function () {
+              tryTarget(paths, idx + 1);
+            });
+        }
+
+        tryTarget(['./docs/', './dist/'], 0);
+      })();
     </script>
   </body>
 </html>

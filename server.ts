@@ -1,13 +1,14 @@
 import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
 import dns from 'node:dns/promises';
+import fs from 'node:fs';
 import net from 'node:net';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import {
   ADMIN_USERNAMES,
-  PublicUser,
-  UserStatus,
+  type PublicUser,
+  type UserStatus,
   adminDeleteUser,
   adminResetUserPassword,
   adminUpdateUserPermissions,
@@ -15,7 +16,10 @@ import {
   authenticateUser,
   changeOwnPassword,
   claimAdminAccount,
+  closeAuthDb,
   createSession,
+  ensureDbReady,
+  getDbPersistenceInfo,
   getUnclaimedAdminUsernames,
   getUserBySessionToken,
   listAllUsersForAdmin,
@@ -24,12 +28,15 @@ import {
   revokeSessionByToken,
   revokeUserSessions,
   updateUserLastRoute,
-} from './server/authDb';
+} from './server/authDb.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const SESSION_COOKIE_NAME = 'noventra_session';
+// Temporary toggle to disable registration/login without deleting auth code or database data.
+// Set NOVENTRA_ENABLE_AUTH=true (or change this to true) to restore authentication.
+const AUTH_ENABLED = process.env.NOVENTRA_ENABLE_AUTH === 'true';
 
 interface AuthenticatedRequest extends Request {
   authUser?: PublicUser;
@@ -107,23 +114,106 @@ function clearSessionCookie(res: Response): void {
   );
 }
 
-function verifyMutationCsrf(req: Request, viaCookie: boolean): boolean {
-  if (!viaCookie) return true;
-  if (req.headers['x-requested-with'] === 'Noventra-Client') return true;
-  const origin = req.headers.origin;
-  const host = (req.headers['x-forwarded-host'] || req.headers.host || '').toString().split(',')[0].trim();
-  if (typeof origin === 'string' && host) {
-    try {
-      const originHost = new URL(origin).host;
-      return originHost === host;
-    } catch {
-      return false;
+function buildAllowedCorsOrigins(): Set<string> {
+  const allowed = new Set<string>([
+    'https://sairenqat377-hash.github.io',
+    'http://localhost:3000',
+    'http://127.0.0.1:3000',
+    'http://localhost:5173',
+    'http://127.0.0.1:5173',
+  ]);
+
+  const rawEnvLists = [
+    process.env.CORS_ORIGINS,
+    process.env.CORS_ORIGIN,
+    process.env.FRONTEND_URL,
+    process.env.APP_URL,
+  ];
+
+  for (const rawList of rawEnvLists) {
+    if (!rawList) continue;
+    for (const candidate of rawList.split(',')) {
+      const trimmed = candidate.trim();
+      if (!trimmed) continue;
+      try {
+        const parsed = new URL(trimmed);
+        if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+          allowed.add(parsed.origin);
+        }
+      } catch {
+        // Ignore malformed URL entries in env configuration
+      }
     }
+  }
+
+  return allowed;
+}
+
+const ALLOWED_CORS_ORIGINS = buildAllowedCorsOrigins();
+
+function isAllowedCorsOrigin(originHeader: string, req: Request): boolean {
+  try {
+    const parsed = new URL(originHeader);
+    if (ALLOWED_CORS_ORIGINS.has(parsed.origin)) return true;
+
+    const host = (req.headers['x-forwarded-host'] || req.headers.host || '')
+      .toString()
+      .split(',')[0]
+      .trim();
+    if (host && parsed.host === host) return true;
+  } catch {
+    return false;
   }
   return false;
 }
 
-function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
+function verifyMutationCsrf(req: Request, viaCookie: boolean): boolean {
+  if (!viaCookie) return true;
+  const origin = req.headers.origin;
+  if (typeof origin === 'string') {
+    if (!isAllowedCorsOrigin(origin, req)) {
+      return false;
+    }
+    // Cross-origin cookie mutations require custom header + preflighted allowed Origin
+    return req.headers['x-requested-with'] === 'Noventra-Client' || isSameOriginRequest(origin, req);
+  }
+  return req.headers['x-requested-with'] === 'Noventra-Client';
+}
+
+function isSameOriginRequest(originHeader: string, req: Request): boolean {
+  const host = (req.headers['x-forwarded-host'] || req.headers.host || '')
+    .toString()
+    .split(',')[0]
+    .trim();
+  if (!host) return false;
+  try {
+    return new URL(originHeader).host === host;
+  } catch {
+    return false;
+  }
+}
+
+async function requireAuth(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  if (!AUTH_ENABLED) {
+    req.authUser = {
+      id: 'public-guest',
+      username: 'Guest',
+      role: 'user',
+      status: 'active',
+      permissions: ['games', 'apps', 'ai', 'unblocker', 'custom_links'],
+      lastRoute: 'noventra://newtab',
+      createdAt: '',
+      updatedAt: '',
+      lastLoginAt: null,
+    };
+    next();
+    return;
+  }
+
   const extracted = extractSessionToken(req);
   if (!extracted) {
     res.status(401).json({ error: 'Authentication required.' });
@@ -135,26 +225,37 @@ function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunctio
     return;
   }
 
-  const lookup = getUserBySessionToken(extracted.token);
-  if (!lookup) {
-    clearSessionCookie(res);
-    res.status(401).json({ error: 'Session expired. Please sign in again.' });
-    return;
-  }
+  try {
+    const lookup = await getUserBySessionToken(extracted.token);
+    if (!lookup) {
+      clearSessionCookie(res);
+      res.status(401).json({ error: 'Session expired. Please sign in again.' });
+      return;
+    }
 
-  if (lookup.statusError) {
-    clearSessionCookie(res);
-    res.status(403).json({ error: lookup.statusError });
-    return;
-  }
+    if (lookup.statusError) {
+      clearSessionCookie(res);
+      res.status(403).json({ error: lookup.statusError });
+      return;
+    }
 
-  req.authUser = lookup.user;
-  req.authToken = extracted.token;
-  req.authViaCookie = extracted.viaCookie;
-  next();
+    req.authUser = lookup.user;
+    req.authToken = extracted.token;
+    req.authViaCookie = extracted.viaCookie;
+    next();
+  } catch (err) {
+    next(err);
+  }
 }
 
 function requireAdmin(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
+  if (!AUTH_ENABLED) {
+    res.status(503).json({
+      error: 'Authentication and administrator controls are temporarily disabled.',
+      authDisabled: true,
+    });
+    return;
+  }
   if (
     !req.authUser ||
     req.authUser.role !== 'admin' ||
@@ -573,9 +674,48 @@ async function fetchDuckDuckGoResults(query: string): Promise<{
   return { instant, results };
 }
 
-async function startServer() {
+export async function createNoventraApp(options?: {
+  skipVite?: boolean;
+}): Promise<express.Express> {
+  if (AUTH_ENABLED) {
+    await ensureDbReady();
+  }
   const app = express();
-  const port = Number(process.env.PORT) || 3000;
+
+  app.set('trust proxy', 1);
+
+  // Strict CORS handling for GitHub Pages and configured frontend origins
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    const origin = req.headers.origin;
+    if (typeof origin === 'string') {
+      res.setHeader('Vary', 'Origin');
+      if (isAllowedCorsOrigin(origin, req)) {
+        res.setHeader('Access-Control-Allow-Origin', origin);
+        res.setHeader('Access-Control-Allow-Credentials', 'true');
+        res.setHeader(
+          'Access-Control-Allow-Methods',
+          'GET, POST, PUT, PATCH, DELETE, OPTIONS'
+        );
+        res.setHeader(
+          'Access-Control-Allow-Headers',
+          'Content-Type, Authorization, X-Requested-With'
+        );
+        res.setHeader('Access-Control-Max-Age', '86400');
+
+        if (req.method === 'OPTIONS') {
+          res.status(204).end();
+          return;
+        }
+      } else if (req.method === 'OPTIONS') {
+        res.status(403).json({ error: 'CORS origin not allowed.' });
+        return;
+      } else if (req.path.startsWith('/api/') && req.method !== 'GET' && req.method !== 'HEAD') {
+        res.status(403).json({ error: 'Cross-origin request denied.' });
+        return;
+      }
+    }
+    next();
+  });
 
   app.get('/api/search', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
     const rawQuery = typeof req.query.q === 'string' ? req.query.q.trim() : '';
@@ -613,195 +753,296 @@ async function startServer() {
   });
 
   app.get('/api/health', (_req: Request, res: Response) => {
-    res.json({ ok: true });
+    const persistence = getDbPersistenceInfo();
+    res.json({
+      ok: true,
+      service: 'noventra-api',
+      storage: persistence.mode,
+      authEnabled: AUTH_ENABLED,
+    });
   });
+
+  const requireAuthEnabled = (_req: Request, res: Response, next: NextFunction) => {
+    if (!AUTH_ENABLED) {
+      res.status(503).json({
+        error: 'Account registration and sign-in are temporarily disabled.',
+        authDisabled: true,
+      });
+      return;
+    }
+    next();
+  };
 
   const authJsonParser = express.json({ limit: '64kb' });
 
-  app.get('/api/auth/bootstrap-status', (_req: Request, res: Response) => {
-    res.json({ unclaimedAdmins: getUnclaimedAdminUsernames() });
+  app.get('/api/auth/bootstrap-status', async (_req: Request, res: Response, next: NextFunction) => {
+    if (!AUTH_ENABLED) {
+      res.json({ unclaimedAdmins: [], authDisabled: true });
+      return;
+    }
+    try {
+      const unclaimedAdmins = await getUnclaimedAdminUsernames();
+      res.json({ unclaimedAdmins });
+    } catch (err) {
+      next(err);
+    }
   });
 
-  app.get('/api/auth/me', (req: Request, res: Response) => {
-    const extracted = extractSessionToken(req);
-    if (!extracted) {
-      res.json({ user: null });
+  app.get('/api/auth/me', async (req: Request, res: Response, next: NextFunction) => {
+    if (!AUTH_ENABLED) {
+      res.json({ user: null, authDisabled: true });
       return;
     }
-    const lookup = getUserBySessionToken(extracted.token);
-    if (!lookup) {
-      clearSessionCookie(res);
-      res.json({ user: null });
-      return;
+    try {
+      const extracted = extractSessionToken(req);
+      if (!extracted) {
+        res.json({ user: null });
+        return;
+      }
+      const lookup = await getUserBySessionToken(extracted.token);
+      if (!lookup) {
+        clearSessionCookie(res);
+        res.json({ user: null });
+        return;
+      }
+      if (lookup.statusError) {
+        clearSessionCookie(res);
+        res.status(403).json({ user: null, error: lookup.statusError });
+        return;
+      }
+      res.json({ user: lookup.user });
+    } catch (err) {
+      next(err);
     }
-    if (lookup.statusError) {
-      clearSessionCookie(res);
-      res.status(403).json({ user: null, error: lookup.statusError });
-      return;
-    }
-    res.json({ user: lookup.user });
   });
 
-  app.post('/api/auth/saved-profiles', authJsonParser, (req: Request, res: Response) => {
-    if (!checkAuthRateLimit(req.ip || '')) {
-      res.status(429).json({ error: 'Too many requests. Please wait a few minutes.' });
-      return;
-    }
-    const usernames = (req.body as { usernames?: unknown })?.usernames;
-    const profiles = resolveSavedProfiles(usernames);
-    res.json({ profiles });
-  });
-
-  app.put(
-    '/api/auth/last-route',
+  app.post(
+    '/api/auth/saved-profiles',
+    requireAuthEnabled,
     authJsonParser,
-    requireAuth,
-    (req: AuthenticatedRequest, res: Response) => {
-      const user = req.authUser!;
-      const route = (req.body as { route?: unknown })?.route;
-      const saved = updateUserLastRoute(user.id, user.role, route);
-      res.json({ lastRoute: saved });
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        if (!checkAuthRateLimit(req.ip || '')) {
+          res.status(429).json({ error: 'Too many requests. Please wait a few minutes.' });
+          return;
+        }
+        const usernames = (req.body as { usernames?: unknown })?.usernames;
+        const profiles = await resolveSavedProfiles(usernames);
+        res.json({ profiles });
+      } catch (err) {
+        next(err);
+      }
     }
   );
 
-  app.post('/api/auth/register', authJsonParser, (req: Request, res: Response) => {
-    if (!checkAuthRateLimit(req.ip || '')) {
-      res.status(429).json({ error: 'Too many attempts. Please wait a few minutes.' });
-      return;
+  app.put(
+    '/api/auth/last-route',
+    requireAuthEnabled,
+    authJsonParser,
+    requireAuth,
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const user = req.authUser!;
+        const route = (req.body as { route?: unknown })?.route;
+        const saved = await updateUserLastRoute(user.id, user.role, route);
+        res.json({ lastRoute: saved });
+      } catch (err) {
+        next(err);
+      }
     }
-    const { username, password, rememberMe } = (req.body || {}) as {
-      username?: unknown;
-      password?: unknown;
-      rememberMe?: unknown;
-    };
-    const result = registerRegularUser(username, password);
-    if (!result.ok) {
-      res.status(result.status).json({ error: result.error });
-      return;
-    }
-    const remember = Boolean(rememberMe);
-    const session = createSession(result.user.id, remember);
-    setSessionCookie(res, session.token, remember);
-    res.status(201).json({
-      user: result.user,
-      sessionToken: session.token,
-    });
-  });
+  );
 
-  app.post('/api/auth/claim-admin', authJsonParser, (req: Request, res: Response) => {
-    if (!checkAuthRateLimit(req.ip || '')) {
-      res.status(429).json({ error: 'Too many attempts. Please wait a few minutes.' });
-      return;
+  app.post(
+    '/api/auth/register',
+    requireAuthEnabled,
+    authJsonParser,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        if (!checkAuthRateLimit(req.ip || '')) {
+          res.status(429).json({ error: 'Too many attempts. Please wait a few minutes.' });
+          return;
+        }
+        const { username, password, rememberMe } = (req.body || {}) as {
+          username?: unknown;
+          password?: unknown;
+          rememberMe?: unknown;
+        };
+        const result = await registerRegularUser(username, password);
+        if (!result.ok) {
+          res.status(result.status).json({ error: result.error });
+          return;
+        }
+        const remember = Boolean(rememberMe);
+        const session = await createSession(result.user.id, remember);
+        setSessionCookie(res, session.token, remember);
+        res.status(201).json({
+          user: result.user,
+          sessionToken: session.token,
+        });
+      } catch (err) {
+        next(err);
+      }
     }
-    const { username, password, rememberMe } = (req.body || {}) as {
-      username?: unknown;
-      password?: unknown;
-      rememberMe?: unknown;
-    };
-    const result = claimAdminAccount(username, password);
-    if (!result.ok) {
-      res.status(result.status).json({ error: result.error });
-      return;
-    }
-    const remember = Boolean(rememberMe);
-    const session = createSession(result.user.id, remember);
-    setSessionCookie(res, session.token, remember);
-    res.status(201).json({
-      user: result.user,
-      sessionToken: session.token,
-    });
-  });
+  );
 
-  app.post('/api/auth/login', authJsonParser, (req: Request, res: Response) => {
-    if (!checkAuthRateLimit(req.ip || '')) {
-      res.status(429).json({ error: 'Too many login attempts. Please wait a few minutes.' });
-      return;
+  app.post(
+    '/api/auth/claim-admin',
+    requireAuthEnabled,
+    authJsonParser,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        if (!checkAuthRateLimit(req.ip || '')) {
+          res.status(429).json({ error: 'Too many attempts. Please wait a few minutes.' });
+          return;
+        }
+        const { username, password, rememberMe } = (req.body || {}) as {
+          username?: unknown;
+          password?: unknown;
+          rememberMe?: unknown;
+        };
+        const result = await claimAdminAccount(username, password);
+        if (!result.ok) {
+          res.status(result.status).json({ error: result.error });
+          return;
+        }
+        const remember = Boolean(rememberMe);
+        const session = await createSession(result.user.id, remember);
+        setSessionCookie(res, session.token, remember);
+        res.status(201).json({
+          user: result.user,
+          sessionToken: session.token,
+        });
+      } catch (err) {
+        next(err);
+      }
     }
-    const { username, password, rememberMe } = (req.body || {}) as {
-      username?: unknown;
-      password?: unknown;
-      rememberMe?: unknown;
-    };
-    const result = authenticateUser(username, password);
-    if (!result.ok) {
-      res.status(result.status).json({ error: result.error });
-      return;
-    }
-    const remember = Boolean(rememberMe);
-    const session = createSession(result.user.id, remember);
-    setSessionCookie(res, session.token, remember);
-    res.json({
-      user: result.user,
-      sessionToken: session.token,
-    });
-  });
+  );
 
-  app.post('/api/auth/logout', (req: Request, res: Response) => {
-    const extracted = extractSessionToken(req);
-    if (extracted) {
-      revokeSessionByToken(extracted.token);
+  app.post(
+    '/api/auth/login',
+    requireAuthEnabled,
+    authJsonParser,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        if (!checkAuthRateLimit(req.ip || '')) {
+          res.status(429).json({ error: 'Too many login attempts. Please wait a few minutes.' });
+          return;
+        }
+        const { username, password, rememberMe } = (req.body || {}) as {
+          username?: unknown;
+          password?: unknown;
+          rememberMe?: unknown;
+        };
+        const result = await authenticateUser(username, password);
+        if (!result.ok) {
+          res.status(result.status).json({ error: result.error });
+          return;
+        }
+        const remember = Boolean(rememberMe);
+        const session = await createSession(result.user.id, remember);
+        setSessionCookie(res, session.token, remember);
+        res.json({
+          user: result.user,
+          sessionToken: session.token,
+        });
+      } catch (err) {
+        next(err);
+      }
     }
-    clearSessionCookie(res);
-    res.json({ ok: true });
+  );
+
+  app.post('/api/auth/logout', requireAuthEnabled, async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const extracted = extractSessionToken(req);
+      if (extracted) {
+        if (!verifyMutationCsrf(req, extracted.viaCookie)) {
+          res.status(403).json({ error: 'CSRF validation failed.' });
+          return;
+        }
+        await revokeSessionByToken(extracted.token);
+      }
+      clearSessionCookie(res);
+      res.json({ ok: true });
+    } catch (err) {
+      next(err);
+    }
   });
 
   app.post(
     '/api/auth/change-password',
+    requireAuthEnabled,
     authJsonParser,
     requireAuth,
-    (req: AuthenticatedRequest, res: Response) => {
-      const user = req.authUser!;
-      const { currentPassword, newPassword } = (req.body || {}) as {
-        currentPassword?: unknown;
-        newPassword?: unknown;
-      };
-      const outcome = changeOwnPassword(
-        user.id,
-        user.username.toLowerCase(),
-        currentPassword,
-        newPassword
-      );
-      if (!outcome.ok) {
-        res.status(outcome.status).json({ error: outcome.error });
-        return;
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const user = req.authUser!;
+        const { currentPassword, newPassword } = (req.body || {}) as {
+          currentPassword?: unknown;
+          newPassword?: unknown;
+        };
+        const outcome = await changeOwnPassword(
+          user.id,
+          user.username.toLowerCase(),
+          currentPassword,
+          newPassword
+        );
+        if (!outcome.ok) {
+          res.status(outcome.status).json({ error: outcome.error });
+          return;
+        }
+        await revokeUserSessions(user.id);
+        const freshSession = await createSession(user.id, true);
+        setSessionCookie(res, freshSession.token, true);
+        res.json({ ok: true, sessionToken: freshSession.token });
+      } catch (err) {
+        next(err);
       }
-      revokeUserSessions(user.id);
-      const freshSession = createSession(user.id, true);
-      setSessionCookie(res, freshSession.token, true);
-      res.json({ ok: true, sessionToken: freshSession.token });
     }
   );
 
   // Admin Dashboard APIs (Strictly verified server-side for sairenqat377 & mohamadqatlish)
-  app.get('/api/admin/users', requireAuth, requireAdmin, (req: Request, res: Response) => {
-    const q = typeof req.query.q === 'string' ? req.query.q : '';
-    const rawStatus = typeof req.query.status === 'string' ? req.query.status : 'all';
-    const statusFilter: 'all' | UserStatus =
-      rawStatus === 'active' || rawStatus === 'suspended' || rawStatus === 'banned'
-        ? rawStatus
-        : 'all';
-    const data = listAllUsersForAdmin(q, statusFilter);
-    res.json(data);
-  });
+  app.get(
+    '/api/admin/users',
+    requireAuth,
+    requireAdmin,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const q = typeof req.query.q === 'string' ? req.query.q : '';
+        const rawStatus = typeof req.query.status === 'string' ? req.query.status : 'all';
+        const statusFilter: 'all' | UserStatus =
+          rawStatus === 'active' || rawStatus === 'suspended' || rawStatus === 'banned'
+            ? rawStatus
+            : 'all';
+        const data = await listAllUsersForAdmin(q, statusFilter);
+        res.json(data);
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
 
   app.patch(
     '/api/admin/users/:id/status',
     authJsonParser,
     requireAuth,
     requireAdmin,
-    (req: AuthenticatedRequest, res: Response) => {
-      const targetId = String(req.params.id || '');
-      const nextStatus = (req.body as { status?: unknown })?.status;
-      if (nextStatus !== 'active' && nextStatus !== 'suspended' && nextStatus !== 'banned') {
-        res.status(400).json({ error: 'Invalid account status.' });
-        return;
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const targetId = String(req.params.id || '');
+        const nextStatus = (req.body as { status?: unknown })?.status;
+        if (nextStatus !== 'active' && nextStatus !== 'suspended' && nextStatus !== 'banned') {
+          res.status(400).json({ error: 'Invalid account status.' });
+          return;
+        }
+        const outcome = await adminUpdateUserStatus(targetId, nextStatus);
+        if (!outcome.ok) {
+          res.status(outcome.status).json({ error: outcome.error });
+          return;
+        }
+        res.json({ user: outcome.user });
+      } catch (err) {
+        next(err);
       }
-      const outcome = adminUpdateUserStatus(targetId, nextStatus);
-      if (!outcome.ok) {
-        res.status(outcome.status).json({ error: outcome.error });
-        return;
-      }
-      res.json({ user: outcome.user });
     }
   );
 
@@ -810,15 +1051,19 @@ async function startServer() {
     authJsonParser,
     requireAuth,
     requireAdmin,
-    (req: AuthenticatedRequest, res: Response) => {
-      const targetId = String(req.params.id || '');
-      const permissions = (req.body as { permissions?: unknown })?.permissions;
-      const outcome = adminUpdateUserPermissions(targetId, permissions);
-      if (!outcome.ok) {
-        res.status(outcome.status).json({ error: outcome.error });
-        return;
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const targetId = String(req.params.id || '');
+        const permissions = (req.body as { permissions?: unknown })?.permissions;
+        const outcome = await adminUpdateUserPermissions(targetId, permissions);
+        if (!outcome.ok) {
+          res.status(outcome.status).json({ error: outcome.error });
+          return;
+        }
+        res.json({ user: outcome.user });
+      } catch (err) {
+        next(err);
       }
-      res.json({ user: outcome.user });
     }
   );
 
@@ -827,15 +1072,19 @@ async function startServer() {
     authJsonParser,
     requireAuth,
     requireAdmin,
-    (req: AuthenticatedRequest, res: Response) => {
-      const targetId = String(req.params.id || '');
-      const newPassword = (req.body as { newPassword?: unknown })?.newPassword;
-      const outcome = adminResetUserPassword(targetId, newPassword);
-      if (!outcome.ok) {
-        res.status(outcome.status).json({ error: outcome.error });
-        return;
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const targetId = String(req.params.id || '');
+        const newPassword = (req.body as { newPassword?: unknown })?.newPassword;
+        const outcome = await adminResetUserPassword(targetId, newPassword);
+        if (!outcome.ok) {
+          res.status(outcome.status).json({ error: outcome.error });
+          return;
+        }
+        res.json({ ok: true });
+      } catch (err) {
+        next(err);
       }
-      res.json({ ok: true });
     }
   );
 
@@ -843,14 +1092,18 @@ async function startServer() {
     '/api/admin/users/:id',
     requireAuth,
     requireAdmin,
-    (req: AuthenticatedRequest, res: Response) => {
-      const targetId = String(req.params.id || '');
-      const outcome = adminDeleteUser(targetId, req.authUser!.id);
-      if (!outcome.ok) {
-        res.status(outcome.status).json({ error: outcome.error });
-        return;
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const targetId = String(req.params.id || '');
+        const outcome = await adminDeleteUser(targetId, req.authUser!.id);
+        if (!outcome.ok) {
+          res.status(outcome.status).json({ error: outcome.error });
+          return;
+        }
+        res.json({ ok: true });
+      } catch (err) {
+        next(err);
       }
-      res.json({ ok: true });
     }
   );
 
@@ -961,10 +1214,14 @@ async function startServer() {
     }
   });
 
-  // Block direct unauthenticated access to all games, apps, catalogs, and logos
+  // Block direct unauthenticated access to all games, apps, catalogs, and logos when AUTH_ENABLED is true
   const PROTECTED_PREFIXES = ['/games', '/apps', '/catalogs', '/logos'];
   const AI_APP_PREFIXES = ['/apps/minimax-bot', '/apps/prompt-builder'];
-  app.use((req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+  app.use(async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    if (!AUTH_ENABLED) {
+      next();
+      return;
+    }
     let decodedPath = req.path || '/';
     try {
       decodedPath = decodeURIComponent(decodedPath);
@@ -1008,61 +1265,110 @@ async function startServer() {
       sendDenied(401, 'Sign in to Noventra to access games, apps, and activities.');
       return;
     }
-    const lookup = getUserBySessionToken(extracted.token);
-    if (!lookup) {
-      clearSessionCookie(res);
-      sendDenied(401, 'Session expired. Please sign in again.');
-      return;
-    }
-    if (lookup.statusError) {
-      clearSessionCookie(res);
-      sendDenied(403, lookup.statusError);
-      return;
-    }
-
-    const user = lookup.user;
-    if (user.role !== 'admin') {
-      if (normalizedPath.startsWith('/games/') && !user.permissions.includes('games')) {
-        sendDenied(403, 'Games access is disabled for your account.');
+    try {
+      const lookup = await getUserBySessionToken(extracted.token);
+      if (!lookup) {
+        clearSessionCookie(res);
+        sendDenied(401, 'Session expired. Please sign in again.');
         return;
       }
-      if (normalizedPath.startsWith('/apps/')) {
-        const isAiApp = AI_APP_PREFIXES.some(
-          (p) => normalizedPath === p || normalizedPath.startsWith(`${p}/`)
-        );
-        if (isAiApp && !user.permissions.includes('ai')) {
-          sendDenied(403, 'AI access is disabled for your account.');
+      if (lookup.statusError) {
+        clearSessionCookie(res);
+        sendDenied(403, lookup.statusError);
+        return;
+      }
+
+      const user = lookup.user;
+      if (user.role !== 'admin') {
+        if (normalizedPath.startsWith('/games/') && !user.permissions.includes('games')) {
+          sendDenied(403, 'Games access is disabled for your account.');
           return;
         }
-        if (!isAiApp && !user.permissions.includes('apps')) {
-          sendDenied(403, 'Apps access is disabled for your account.');
-          return;
+        if (normalizedPath.startsWith('/apps/')) {
+          const isAiApp = AI_APP_PREFIXES.some(
+            (p) => normalizedPath === p || normalizedPath.startsWith(`${p}/`)
+          );
+          if (isAiApp && !user.permissions.includes('ai')) {
+            sendDenied(403, 'AI access is disabled for your account.');
+            return;
+          }
+          if (!isAiApp && !user.permissions.includes('apps')) {
+            sendDenied(403, 'Apps access is disabled for your account.');
+            return;
+          }
         }
       }
-    }
 
-    req.authUser = user;
-    next();
+      req.authUser = user;
+      next();
+    } catch (err) {
+      next(err);
+    }
   });
 
-  if (process.env.NODE_ENV !== 'production') {
+  if (!options?.skipVite && process.env.NODE_ENV !== 'production' && process.env.VERCEL !== '1') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
     });
     app.use(vite.middlewares);
-  } else {
+  } else if (!options?.skipVite) {
     const distDir = path.resolve(__dirname, 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req: Request, res: Response) => {
-      res.sendFile(path.join(distDir, 'index.html'));
-    });
+    const distIndex = path.join(distDir, 'index.html');
+    if (fs.existsSync(distIndex)) {
+      app.use(express.static(distDir));
+      app.get('*', (req: Request, res: Response, next: NextFunction) => {
+        if (req.path.startsWith('/api/')) {
+          next();
+          return;
+        }
+        res.sendFile(distIndex);
+      });
+    } else {
+      app.get('/', (_req: Request, res: Response) => {
+        res.json({ ok: true, service: 'noventra-api' });
+      });
+    }
   }
 
-  app.listen(port, '0.0.0.0', () => {
-    console.log(`Noventra server listening on port ${port}`);
+  // Global JSON error handler for unexpected database/server errors
+  app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
+    console.error('[Noventra API Error]', err);
+    if (res.headersSent) return;
+    const message = 'Internal server error.';
+    if (req.path.startsWith('/api/')) {
+      res.status(500).json({ error: message });
+    } else {
+      res.status(500).send(message);
+    }
   });
+
+  return app;
 }
 
-startServer();
+async function startServer() {
+  const port = Number(process.env.PORT) || 3000;
+  const app = await createNoventraApp();
+
+  const server = app.listen(port, '0.0.0.0', () => {
+    console.log(`Noventra server listening on port ${port}`);
+  });
+
+  const shutdown = () => {
+    server.close(async () => {
+      await closeAuthDb();
+      process.exit(0);
+    });
+  };
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
+}
+
+const isDirectRun =
+  Boolean(process.argv[1]) &&
+  path.resolve(process.argv[1]) === path.resolve(__filename);
+
+if (isDirectRun) {
+  startServer();
+}

@@ -1,4 +1,5 @@
 import { GameEntry, UnblockerSettings } from '../types/game';
+import { resolveApiUrl } from './authApi';
 
 const STORAGE_UNBLOCKER = 'noventra_unblocker_ext_v1';
 
@@ -59,7 +60,7 @@ export function buildProxyEndpoint(
     return `${custom}${separator}${encodeURIComponent(targetUrl)}`;
   }
   if (backendAvailable) {
-    return `/api/web?url=${encodeURIComponent(targetUrl)}`;
+    return resolveApiUrl(`/api/web?url=${encodeURIComponent(targetUrl)}`);
   }
   return null;
 }

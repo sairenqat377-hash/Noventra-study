@@ -47,6 +47,7 @@ import { AccountSelectScreen, RankUsernameStack } from './components/AccountSele
 import { AccountModal } from './components/AccountModal';
 import { AdminDashboard } from './components/AdminDashboard';
 import {
+  AUTH_ENABLED,
   authFetch,
   fetchCurrentUser,
   logoutSession,
@@ -219,12 +220,12 @@ export default function App() {
   const viewportContainerRef = useRef<HTMLDivElement>(null);
 
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
-  const [authChecking, setAuthChecking] = useState(true);
+  const [authChecking, setAuthChecking] = useState(AUTH_ENABLED);
   const [authScreenMessage, setAuthScreenMessage] = useState<string | null>(null);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [accountModalOpen, setAccountModalOpen] = useState(false);
   const accountMenuRef = useRef<HTMLDivElement>(null);
-  const hasRestoredRouteRef = useRef(false);
+  const hasRestoredRouteRef = useRef(!AUTH_ENABLED);
 
   const triggerEntrySplash = (statusText = 'Preparing your Noventra workspace...') => {
     if (splashTimerRef.current !== null) {
@@ -260,6 +261,7 @@ export default function App() {
   }, [unblockerSettings]);
 
   useEffect(() => {
+    if (!AUTH_ENABLED) return;
     registerSessionExpiredHandler((msg) => {
       handleSessionExpired(msg);
     });
@@ -269,12 +271,20 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!authUser && typeof window !== 'undefined' && window.location.pathname !== '/') {
+    if (AUTH_ENABLED && !authUser && typeof window !== 'undefined' && window.location.pathname !== '/') {
       window.history.replaceState(null, '', '/');
     }
   }, [authUser]);
 
   useEffect(() => {
+    if (!AUTH_ENABLED) {
+      setAuthUser(null);
+      setAuthChecking(false);
+      hasRestoredRouteRef.current = true;
+      triggerEntrySplash('Loading Noventra...');
+      return;
+    }
+
     let cancelled = false;
     fetchCurrentUser()
       .then(({ user, error: sessionErr }) => {
@@ -305,7 +315,7 @@ export default function App() {
 
   // Periodic & focus-triggered server session re-validation while authenticated
   useEffect(() => {
-    if (!authUser) return;
+    if (!AUTH_ENABLED || !authUser) return;
     let cancelled = false;
 
     const verifySessionStillValid = async () => {
@@ -341,7 +351,7 @@ export default function App() {
   }, [authUser?.id]);
 
   useEffect(() => {
-    if (!authUser) {
+    if (AUTH_ENABLED && !authUser) {
       setBackendAvailable(false);
       return;
     }
@@ -359,7 +369,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [authUser?.id]);
+  }, [AUTH_ENABLED ? authUser?.id : 'public']);
 
   useEffect(() => {
     if (!creatorOpen && !extensionOpen && !accountMenuOpen) return;
@@ -446,7 +456,7 @@ export default function App() {
   }, [splashVisible, loading, minSplashDone]);
 
   useEffect(() => {
-    if (!authUser) {
+    if (AUTH_ENABLED && !authUser) {
       setBuiltInItems([]);
       setLoading(false);
       return;
@@ -460,10 +470,11 @@ export default function App() {
         setSplashStatus('Loading games catalog...');
 
         let loadedGames: GameEntry[] = [];
-        const canAccessGames = authUser!.role === 'admin' || authUser!.permissions.includes('games');
+        const canAccessGames =
+          !AUTH_ENABLED || authUser?.role === 'admin' || Boolean(authUser?.permissions.includes('games'));
         if (canAccessGames) {
           const gameCatalogRes = await authFetch(resolveAppUrl('/games/catalog.json'));
-          if (gameCatalogRes.status === 401) return;
+          if (AUTH_ENABLED && gameCatalogRes.status === 401) return;
           if (!gameCatalogRes.ok) throw new Error('Failed to load game catalog');
           const gameCatalog: { games: string[] } = await gameCatalogRes.json();
 
@@ -531,7 +542,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [authUser?.id]);
+  }, [AUTH_ENABLED ? authUser?.id : 'public']);
 
   useEffect(() => {
     const onFsChange = () => {
@@ -578,7 +589,7 @@ export default function App() {
   }, [currentUrl, activeItem, parsedRoute]);
 
   useEffect(() => {
-    if (!authUser || !hasRestoredRouteRef.current) return;
+    if (!AUTH_ENABLED || !authUser || !hasRestoredRouteRef.current) return;
     const timer = window.setTimeout(() => {
       saveUserLastRoute(currentUrl);
     }, 220);
@@ -586,13 +597,14 @@ export default function App() {
   }, [authUser, currentUrl]);
 
   const hasPermission = (perm: UserPermission): boolean => {
+    if (!AUTH_ENABLED) return true;
     if (!authUser) return false;
     if (authUser.role === 'admin') return true;
     return authUser.permissions.includes(perm);
   };
 
   const openAdminConsole = () => {
-    if (!authUser || authUser.role !== 'admin') return;
+    if (!AUTH_ENABLED || !authUser || authUser.role !== 'admin') return;
     setAccountMenuOpen(false);
     if (activeTab) {
       navigateTab(activeTab.tabId, 'noventra://admin');
@@ -874,7 +886,7 @@ export default function App() {
   const canGoForward = Boolean(activeTab && activeTab.historyIndex < activeTab.history.length - 1);
   const activeSection: NavSection = parsedRoute.type === 'newtab' ? parsedRoute.section : 'Home';
 
-  if (authChecking) {
+  if (AUTH_ENABLED && authChecking) {
     return (
       <div className="flex h-screen w-screen flex-col items-center justify-center bg-[#FAF5FF] text-[#1E1033] dark:bg-[#120B21] dark:text-[#F3E8FF]">
         <NoventraLogo className="h-14 w-14 animate-pulse rounded-2xl" />
@@ -882,7 +894,7 @@ export default function App() {
     );
   }
 
-  if (!authUser) {
+  if (AUTH_ENABLED && !authUser) {
     return (
       <AccountSelectScreen
         isDark={isDark}
@@ -1346,8 +1358,8 @@ export default function App() {
             {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
 
-          {/* Separate ADMIN Option (Strictly displayed ONLY to authenticated Administrators) */}
-          {authUser.role === 'admin' && (
+          {/* Separate ADMIN Option (Strictly displayed ONLY when auth is enabled & admin signed in) */}
+          {AUTH_ENABLED && authUser?.role === 'admin' && (
             <button
               type="button"
               onClick={openAdminConsole}
@@ -1363,7 +1375,8 @@ export default function App() {
             </button>
           )}
 
-          {/* Authenticated Account Control */}
+          {/* Authenticated Account Control (hidden while authentication is temporarily disabled) */}
+          {AUTH_ENABLED && authUser && (
           <div ref={accountMenuRef} className="relative">
             <button
               type="button"
@@ -1451,6 +1464,7 @@ export default function App() {
               )}
             </AnimatePresence>
           </div>
+          )}
 
           {/* Top-Right Profile / Creator Button */}
           <div ref={creatorMenuRef} className="relative ml-0.5">
@@ -1703,7 +1717,7 @@ export default function App() {
           </nav>
 
           <div className="space-y-1 border-t border-[#EDE9FE] p-2.5 dark:border-[#34245C]">
-            {authUser.role === 'admin' && (
+            {AUTH_ENABLED && authUser?.role === 'admin' && (
               <button
                 type="button"
                 onClick={openAdminConsole}
@@ -1744,7 +1758,7 @@ export default function App() {
           }
         >
           {parsedRoute.type === 'admin' ? (
-            authUser?.role === 'admin' ? (
+            AUTH_ENABLED && authUser?.role === 'admin' ? (
               <AdminDashboard
                 currentUser={authUser}
                 onSessionExpired={handleSessionExpired}
@@ -1754,10 +1768,12 @@ export default function App() {
                 <div className="max-w-sm rounded-2xl border border-[#DDD6FE] bg-white p-6 dark:border-[#34245C] dark:bg-[#1E1433]">
                   <ShieldAlert className="mx-auto h-9 w-9 text-[#DC2626] dark:text-[#F87171]" />
                   <h2 className="mt-3 font-display text-base font-bold">
-                    Administrator Access Required
+                    {AUTH_ENABLED ? 'Administrator Access Required' : 'Admin Console Temporarily Disabled'}
                   </h2>
                   <p className="mt-1.5 text-xs text-[#5B4B7A] dark:text-[#C4B5FD]">
-                    Only authorized administrator accounts can access the Admin Account Console.
+                    {AUTH_ENABLED
+                      ? 'Only authorized administrator accounts can access the Admin Account Console.'
+                      : 'Account sign-in and administration are currently paused for open access.'}
                   </p>
                   <button
                     type="button"
@@ -1871,7 +1887,7 @@ export default function App() {
         </main>
       </div>
 
-      {accountModalOpen && authUser && (
+      {AUTH_ENABLED && accountModalOpen && authUser && (
         <AccountModal
           user={authUser}
           onClose={() => setAccountModalOpen(false)}

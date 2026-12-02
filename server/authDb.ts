@@ -1,7 +1,7 @@
+import { createClient, type Client, type InStatement, type Row } from '@libsql/client';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 
 export type UserRole = 'admin' | 'user';
 export type UserStatus = 'active' | 'suspended' | 'banned';
@@ -55,49 +55,189 @@ interface DbUserRow {
 const USER_SELECT_COLS =
   'id, username, username_lower, password_hash, role, status, permissions, last_route, created_at, updated_at, last_login_at';
 
-const DATA_DIR = path.resolve(process.cwd(), 'data');
-const DB_PATH = path.join(DATA_DIR, 'noventra-auth.db');
+interface DbConfigInfo {
+  url: string;
+  authToken?: string;
+  dbFilePath?: string;
+  isPersistentRemote: boolean;
+  isCustomPersistentPath: boolean;
+}
 
-fs.mkdirSync(DATA_DIR, { recursive: true });
+function resolveDbConfig(): DbConfigInfo {
+  const tursoUrl = process.env.TURSO_DATABASE_URL?.trim();
+  const tursoAuthToken = process.env.TURSO_AUTH_TOKEN?.trim();
 
-const db = new DatabaseSync(DB_PATH);
-db.exec(`
-  PRAGMA journal_mode = WAL;
-  PRAGMA foreign_keys = ON;
+  if (tursoUrl) {
+    return {
+      url: tursoUrl,
+      ...(tursoAuthToken ? { authToken: tursoAuthToken } : {}),
+      isPersistentRemote: true,
+      isCustomPersistentPath: true,
+    };
+  }
 
-  CREATE TABLE IF NOT EXISTS users (
-    id TEXT PRIMARY KEY,
-    username TEXT NOT NULL,
-    username_lower TEXT NOT NULL UNIQUE,
-    password_hash TEXT NOT NULL,
-    role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('admin', 'user')),
-    status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'suspended', 'banned')),
-    permissions TEXT NOT NULL DEFAULT '["games","apps","ai","unblocker","custom_links"]',
-    last_route TEXT DEFAULT 'noventra://newtab',
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL,
-    last_login_at TEXT
-  );
+  const explicitFile = process.env.NOVENTRA_DB_PATH?.trim();
+  let dbPath: string;
+  let isCustomPersistentPath = false;
 
-  CREATE TABLE IF NOT EXISTS sessions (
-    id TEXT PRIMARY KEY,
-    token_hash TEXT NOT NULL UNIQUE,
-    user_id TEXT NOT NULL,
-    remember_me INTEGER NOT NULL DEFAULT 0,
-    expires_at INTEGER NOT NULL,
-    created_at TEXT NOT NULL,
-    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-  );
+  if (explicitFile) {
+    dbPath = path.resolve(explicitFile);
+    isCustomPersistentPath = true;
+  } else {
+    const envDataDir = process.env.NOVENTRA_DATA_DIR?.trim() || process.env.DATA_DIR?.trim();
+    if (envDataDir) {
+      dbPath = path.join(path.resolve(envDataDir), 'noventra-auth.db');
+      isCustomPersistentPath = true;
+    } else {
+      const baseTmp = process.env.VERCEL === '1' ? '/tmp' : process.cwd();
+      dbPath = path.join(path.resolve(baseTmp, 'data'), 'noventra-auth.db');
+    }
+  }
 
-  CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id);
-  CREATE INDEX IF NOT EXISTS idx_sessions_expires_at ON sessions(expires_at);
-`);
+  return {
+    url: `file:${dbPath}`,
+    dbFilePath: dbPath,
+    isPersistentRemote: false,
+    isCustomPersistentPath,
+  };
+}
 
-// Safe non-destructive migration for existing databases
-try {
-  db.exec(`ALTER TABLE users ADD COLUMN last_route TEXT DEFAULT 'noventra://newtab';`);
-} catch {
-  // Column already exists
+let dbClient: Client | null = null;
+let warnedEphemeral = false;
+
+function getDbClient(): Client {
+  if (!dbClient) {
+    const cfg = resolveDbConfig();
+    if (
+      !warnedEphemeral &&
+      (process.env.NODE_ENV === 'production' || process.env.VERCEL === '1') &&
+      !cfg.isCustomPersistentPath
+    ) {
+      warnedEphemeral = true;
+      console.warn(
+        '[Noventra] Warning: Neither TURSO_DATABASE_URL nor NOVENTRA_DATA_DIR is set. Using ephemeral local SQLite storage; configure Turso (TURSO_DATABASE_URL + TURSO_AUTH_TOKEN) or a persistent volume so user accounts survive restarts.'
+      );
+    }
+    if (cfg.dbFilePath) {
+      fs.mkdirSync(path.dirname(cfg.dbFilePath), { recursive: true });
+    }
+    dbClient = createClient({
+      url: cfg.url,
+      ...(cfg.authToken ? { authToken: cfg.authToken } : {}),
+    });
+  }
+  return dbClient;
+}
+
+const client = {
+  execute: (stmt: InStatement) => getDbClient().execute(stmt),
+  close: () => {
+    if (dbClient) {
+      dbClient.close();
+      dbClient = null;
+    }
+  },
+};
+
+let initPromise: Promise<void> | null = null;
+
+async function initializeDatabase(): Promise<void> {
+  const cfg = resolveDbConfig();
+  if (!cfg.isPersistentRemote) {
+    await client.execute('PRAGMA journal_mode = WAL;');
+    await client.execute('PRAGMA synchronous = NORMAL;');
+    await client.execute('PRAGMA busy_timeout = 5000;');
+  }
+  await client.execute('PRAGMA foreign_keys = ON;');
+
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS users (
+      id TEXT PRIMARY KEY,
+      username TEXT NOT NULL,
+      username_lower TEXT NOT NULL UNIQUE,
+      password_hash TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('admin', 'user')),
+      status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'suspended', 'banned')),
+      permissions TEXT NOT NULL DEFAULT '["games","apps","ai","unblocker","custom_links"]',
+      last_route TEXT DEFAULT 'noventra://newtab',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      last_login_at TEXT
+    );
+  `);
+
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS sessions (
+      id TEXT PRIMARY KEY,
+      token_hash TEXT NOT NULL UNIQUE,
+      user_id TEXT NOT NULL,
+      remember_me INTEGER NOT NULL DEFAULT 0,
+      expires_at INTEGER NOT NULL,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+  `);
+
+  await client.execute('CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id);');
+  await client.execute('CREATE INDEX IF NOT EXISTS idx_sessions_expires_at ON sessions(expires_at);');
+
+  try {
+    await client.execute(`ALTER TABLE users ADD COLUMN last_route TEXT DEFAULT 'noventra://newtab';`);
+  } catch {
+    // Column already exists
+  }
+
+  await syncEnvConfiguredAdminsInternal();
+}
+
+export function ensureDbReady(): Promise<void> {
+  if (!initPromise) {
+    initPromise = initializeDatabase().catch((err) => {
+      initPromise = null;
+      throw err;
+    });
+  }
+  return initPromise;
+}
+
+export function getDbPersistenceInfo(): { mode: 'turso' | 'local-persistent' | 'local-ephemeral' } {
+  const cfg = resolveDbConfig();
+  if (cfg.isPersistentRemote) return { mode: 'turso' };
+  if (cfg.isCustomPersistentPath) return { mode: 'local-persistent' };
+  return { mode: 'local-ephemeral' };
+}
+
+export async function closeAuthDb(): Promise<void> {
+  if (!dbClient) return;
+  try {
+    if (!resolveDbConfig().isPersistentRemote) {
+      await client.execute('PRAGMA wal_checkpoint(TRUNCATE);');
+    }
+  } catch {
+    // Ignore checkpoint errors during shutdown
+  }
+  try {
+    client.close();
+  } catch {
+    // Ignore close errors
+  }
+  initPromise = null;
+}
+
+function rowToDbUser(row: Row): DbUserRow {
+  return {
+    id: String(row.id),
+    username: String(row.username),
+    username_lower: String(row.username_lower),
+    password_hash: String(row.password_hash),
+    role: String(row.role),
+    status: String(row.status),
+    permissions: String(row.permissions),
+    last_route: row.last_route == null ? null : String(row.last_route),
+    created_at: String(row.created_at),
+    updated_at: String(row.updated_at),
+    last_login_at: row.last_login_at == null ? null : String(row.last_login_at),
+  };
 }
 
 function hashPassword(password: string): string {
@@ -240,113 +380,146 @@ export function validatePassword(raw: unknown): { ok: true; password: string } |
   return { ok: true, password: raw };
 }
 
-// Keep env-configured administrator accounts synchronized on server startup
-export function syncEnvConfiguredAdmins(): void {
+async function syncEnvConfiguredAdminsInternal(): Promise<void> {
   const now = new Date().toISOString();
   for (const adminName of ADMIN_USERNAMES) {
     const envPwd = getEnvAdminPassword(adminName);
     if (!envPwd) continue;
 
-    const existing = db
-      .prepare('SELECT id, password_hash FROM users WHERE username_lower = ?')
-      .get(adminName) as { id: string; password_hash: string } | undefined;
+    const res = await client.execute({
+      sql: 'SELECT id FROM users WHERE username_lower = ?',
+      args: [adminName],
+    });
+    const existingId = res.rows[0]?.id ? String(res.rows[0].id) : null;
 
-    if (!existing) {
-      db.prepare(
-        `INSERT INTO users (id, username, username_lower, password_hash, role, status, permissions, created_at, updated_at)
-         VALUES (?, ?, ?, ?, 'admin', 'active', ?, ?, ?)`
-      ).run(
-        crypto.randomUUID(),
-        adminName,
-        adminName,
-        hashPassword(envPwd),
-        JSON.stringify(ALL_PERMISSIONS),
-        now,
-        now
-      );
+    if (!existingId) {
+      await client.execute({
+        sql: `INSERT INTO users (id, username, username_lower, password_hash, role, status, permissions, created_at, updated_at)
+              VALUES (?, ?, ?, ?, 'admin', 'active', ?, ?, ?)`,
+        args: [
+          crypto.randomUUID(),
+          adminName,
+          adminName,
+          hashPassword(envPwd),
+          JSON.stringify(ALL_PERMISSIONS),
+          now,
+          now,
+        ],
+      });
     } else {
-      db.prepare(
-        `UPDATE users
-         SET role = 'admin', status = 'active', permissions = ?, password_hash = ?, updated_at = ?
-         WHERE id = ?`
-      ).run(JSON.stringify(ALL_PERMISSIONS), hashPassword(envPwd), now, existing.id);
+      await client.execute({
+        sql: `UPDATE users
+              SET role = 'admin', status = 'active', permissions = ?, password_hash = ?, updated_at = ?
+              WHERE id = ?`,
+        args: [JSON.stringify(ALL_PERMISSIONS), hashPassword(envPwd), now, existingId],
+      });
     }
   }
 }
 
-syncEnvConfiguredAdmins();
+export async function syncEnvConfiguredAdmins(): Promise<void> {
+  await ensureDbReady();
+  await syncEnvConfiguredAdminsInternal();
+}
 
-export function getUnclaimedAdminUsernames(): string[] {
+export async function getUnclaimedAdminUsernames(): Promise<string[]> {
+  await ensureDbReady();
   const unclaimed: string[] = [];
   for (const adminName of ADMIN_USERNAMES) {
     if (getEnvAdminPassword(adminName)) continue;
-    const row = db
-      .prepare('SELECT id FROM users WHERE username_lower = ?')
-      .get(adminName) as { id: string } | undefined;
-    if (!row) unclaimed.push(adminName);
+    const res = await client.execute({
+      sql: 'SELECT id FROM users WHERE username_lower = ?',
+      args: [adminName],
+    });
+    if (res.rows.length === 0) unclaimed.push(adminName);
   }
   return unclaimed;
 }
 
-export function cleanupExpiredSessions(): void {
-  db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(Date.now());
+export async function cleanupExpiredSessions(): Promise<void> {
+  await ensureDbReady();
+  await client.execute({
+    sql: 'DELETE FROM sessions WHERE expires_at <= ?',
+    args: [Date.now()],
+  });
 }
 
-export function createSession(
+export async function createSession(
   userId: string,
   rememberMe: boolean
-): { token: string; expiresAt: number } {
-  cleanupExpiredSessions();
+): Promise<{ token: string; expiresAt: number }> {
+  await ensureDbReady();
+  await cleanupExpiredSessions();
   const token = crypto.randomBytes(32).toString('base64url');
   const tokenHash = hashSessionToken(token);
   const ttlMs = rememberMe ? 30 * 24 * 60 * 60 * 1000 : 12 * 60 * 60 * 1000;
   const expiresAt = Date.now() + ttlMs;
   const now = new Date().toISOString();
 
-  db.prepare(
-    `INSERT INTO sessions (id, token_hash, user_id, remember_me, expires_at, created_at)
-     VALUES (?, ?, ?, ?, ?, ?)`
-  ).run(crypto.randomUUID(), tokenHash, userId, rememberMe ? 1 : 0, expiresAt, now);
+  await client.execute({
+    sql: `INSERT INTO sessions (id, token_hash, user_id, remember_me, expires_at, created_at)
+          VALUES (?, ?, ?, ?, ?, ?)`,
+    args: [crypto.randomUUID(), tokenHash, userId, rememberMe ? 1 : 0, expiresAt, now],
+  });
 
   return { token, expiresAt };
 }
 
-export function revokeSessionByToken(rawToken: string): void {
+export async function revokeSessionByToken(rawToken: string): Promise<void> {
+  await ensureDbReady();
   const tokenHash = hashSessionToken(rawToken);
-  db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(tokenHash);
+  await client.execute({
+    sql: 'DELETE FROM sessions WHERE token_hash = ?',
+    args: [tokenHash],
+  });
 }
 
-export function revokeUserSessions(userId: string): void {
-  db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
+export async function revokeUserSessions(userId: string): Promise<void> {
+  await ensureDbReady();
+  await client.execute({
+    sql: 'DELETE FROM sessions WHERE user_id = ?',
+    args: [userId],
+  });
 }
 
-export function getUserBySessionToken(
+export async function getUserBySessionToken(
   rawToken: string
-): { user: PublicUser; statusError?: string } | null {
+): Promise<{ user: PublicUser; statusError?: string } | null> {
   if (!rawToken || typeof rawToken !== 'string') return null;
+  await ensureDbReady();
   const tokenHash = hashSessionToken(rawToken);
   const nowMs = Date.now();
 
-  const row = db
-    .prepare(
-      `SELECT u.id, u.username, u.username_lower, u.password_hash, u.role, u.status, u.permissions, u.last_route, u.created_at, u.updated_at, u.last_login_at,
-              s.id AS session_id, s.expires_at AS session_expires_at
-       FROM sessions s
-       JOIN users u ON u.id = s.user_id
-       WHERE s.token_hash = ?`
-    )
-    .get(tokenHash) as (DbUserRow & { session_id: string; session_expires_at: number }) | undefined;
+  const res = await client.execute({
+    sql: `SELECT u.id, u.username, u.username_lower, u.password_hash, u.role, u.status, u.permissions, u.last_route, u.created_at, u.updated_at, u.last_login_at,
+                 s.id AS session_id, s.expires_at AS session_expires_at
+          FROM sessions s
+          JOIN users u ON u.id = s.user_id
+          WHERE s.token_hash = ?`,
+    args: [tokenHash],
+  });
 
-  if (!row) return null;
+  const rawRow = res.rows[0];
+  if (!rawRow) return null;
 
-  if (row.session_expires_at <= nowMs) {
-    db.prepare('DELETE FROM sessions WHERE id = ?').run(row.session_id);
+  const sessionId = String(rawRow.session_id);
+  const sessionExpiresAt = Number(rawRow.session_expires_at);
+  const row = rowToDbUser(rawRow);
+
+  if (sessionExpiresAt <= nowMs) {
+    await client.execute({
+      sql: 'DELETE FROM sessions WHERE id = ?',
+      args: [sessionId],
+    });
     return null;
   }
 
   const effectiveRole = resolveEffectiveRole(row.username_lower);
   if (effectiveRole !== 'admin' && row.status !== 'active') {
-    db.prepare('DELETE FROM sessions WHERE user_id = ?').run(row.id);
+    await client.execute({
+      sql: 'DELETE FROM sessions WHERE user_id = ?',
+      args: [row.id],
+    });
     return {
       user: toPublicUser(row),
       statusError:
@@ -359,10 +532,11 @@ export function getUserBySessionToken(
   return { user: toPublicUser(row) };
 }
 
-export function registerRegularUser(
+export async function registerRegularUser(
   usernameRaw: unknown,
   passwordRaw: unknown
-): { ok: true; user: PublicUser } | { ok: false; status: number; error: string } {
+): Promise<{ ok: true; user: PublicUser } | { ok: false; status: number; error: string }> {
+  await ensureDbReady();
   const uCheck = validateUsername(usernameRaw);
   if (!uCheck.ok) return { ok: false, status: 400, error: uCheck.error };
 
@@ -370,10 +544,11 @@ export function registerRegularUser(
   if (!pCheck.ok) return { ok: false, status: 400, error: pCheck.error };
 
   if (ADMIN_USERNAMES.has(uCheck.lower)) {
-    const existingAdmin = db
-      .prepare('SELECT id FROM users WHERE username_lower = ?')
-      .get(uCheck.lower) as { id: string } | undefined;
-    if (existingAdmin || getEnvAdminPassword(uCheck.lower)) {
+    const existingAdmin = await client.execute({
+      sql: 'SELECT id FROM users WHERE username_lower = ?',
+      args: [uCheck.lower],
+    });
+    if (existingAdmin.rows.length > 0 || getEnvAdminPassword(uCheck.lower)) {
       return { ok: false, status: 409, error: 'That username is already taken.' };
     }
     return {
@@ -383,10 +558,11 @@ export function registerRegularUser(
     };
   }
 
-  const existing = db
-    .prepare('SELECT id FROM users WHERE username_lower = ?')
-    .get(uCheck.lower) as { id: string } | undefined;
-  if (existing) {
+  const existing = await client.execute({
+    sql: 'SELECT id FROM users WHERE username_lower = ?',
+    args: [uCheck.lower],
+  });
+  if (existing.rows.length > 0) {
     return { ok: false, status: 409, error: 'That username is already taken.' };
   }
 
@@ -395,36 +571,37 @@ export function registerRegularUser(
   const passwordHash = hashPassword(pCheck.password);
 
   try {
-    db.prepare(
-      `INSERT INTO users (id, username, username_lower, password_hash, role, status, permissions, created_at, updated_at, last_login_at)
-       VALUES (?, ?, ?, ?, 'user', 'active', ?, ?, ?, ?)`
-    ).run(
-      id,
-      uCheck.username,
-      uCheck.lower,
-      passwordHash,
-      JSON.stringify(DEFAULT_USER_PERMISSIONS),
-      now,
-      now,
-      now
-    );
+    await client.execute({
+      sql: `INSERT INTO users (id, username, username_lower, password_hash, role, status, permissions, created_at, updated_at, last_login_at)
+            VALUES (?, ?, ?, ?, 'user', 'active', ?, ?, ?, ?)`,
+      args: [
+        id,
+        uCheck.username,
+        uCheck.lower,
+        passwordHash,
+        JSON.stringify(DEFAULT_USER_PERMISSIONS),
+        now,
+        now,
+        now,
+      ],
+    });
   } catch {
     return { ok: false, status: 409, error: 'That username is already taken.' };
   }
 
-  const created = db
-    .prepare(
-      `SELECT ${USER_SELECT_COLS} FROM users WHERE id = ?`
-    )
-    .get(id) as unknown as DbUserRow;
+  const created = await client.execute({
+    sql: `SELECT ${USER_SELECT_COLS} FROM users WHERE id = ?`,
+    args: [id],
+  });
 
-  return { ok: true, user: toPublicUser(created) };
+  return { ok: true, user: toPublicUser(rowToDbUser(created.rows[0])) };
 }
 
-export function claimAdminAccount(
+export async function claimAdminAccount(
   usernameRaw: unknown,
   passwordRaw: unknown
-): { ok: true; user: PublicUser } | { ok: false; status: number; error: string } {
+): Promise<{ ok: true; user: PublicUser } | { ok: false; status: number; error: string }> {
+  await ensureDbReady();
   const uCheck = validateUsername(usernameRaw);
   if (!uCheck.ok) return { ok: false, status: 400, error: uCheck.error };
 
@@ -447,10 +624,11 @@ export function claimAdminAccount(
   const pCheck = validatePassword(passwordRaw);
   if (!pCheck.ok) return { ok: false, status: 400, error: pCheck.error };
 
-  const existing = db
-    .prepare('SELECT id FROM users WHERE username_lower = ?')
-    .get(uCheck.lower) as { id: string } | undefined;
-  if (existing) {
+  const existing = await client.execute({
+    sql: 'SELECT id FROM users WHERE username_lower = ?',
+    args: [uCheck.lower],
+  });
+  if (existing.rows.length > 0) {
     return {
       ok: false,
       status: 409,
@@ -463,19 +641,20 @@ export function claimAdminAccount(
   const passwordHash = hashPassword(pCheck.password);
 
   try {
-    db.prepare(
-      `INSERT INTO users (id, username, username_lower, password_hash, role, status, permissions, created_at, updated_at, last_login_at)
-       VALUES (?, ?, ?, ?, 'admin', 'active', ?, ?, ?, ?)`
-    ).run(
-      id,
-      uCheck.lower,
-      uCheck.lower,
-      passwordHash,
-      JSON.stringify(ALL_PERMISSIONS),
-      now,
-      now,
-      now
-    );
+    await client.execute({
+      sql: `INSERT INTO users (id, username, username_lower, password_hash, role, status, permissions, created_at, updated_at, last_login_at)
+            VALUES (?, ?, ?, ?, 'admin', 'active', ?, ?, ?, ?)`,
+      args: [
+        id,
+        uCheck.lower,
+        uCheck.lower,
+        passwordHash,
+        JSON.stringify(ALL_PERMISSIONS),
+        now,
+        now,
+        now,
+      ],
+    });
   } catch {
     return {
       ok: false,
@@ -484,30 +663,30 @@ export function claimAdminAccount(
     };
   }
 
-  const created = db
-    .prepare(
-      `SELECT ${USER_SELECT_COLS} FROM users WHERE id = ?`
-    )
-    .get(id) as unknown as DbUserRow;
+  const created = await client.execute({
+    sql: `SELECT ${USER_SELECT_COLS} FROM users WHERE id = ?`,
+    args: [id],
+  });
 
-  return { ok: true, user: toPublicUser(created) };
+  return { ok: true, user: toPublicUser(rowToDbUser(created.rows[0])) };
 }
 
-export function authenticateUser(
+export async function authenticateUser(
   usernameRaw: unknown,
   passwordRaw: unknown
-): { ok: true; user: PublicUser } | { ok: false; status: number; error: string } {
+): Promise<{ ok: true; user: PublicUser } | { ok: false; status: number; error: string }> {
+  await ensureDbReady();
   const uCheck = validateUsername(usernameRaw);
   if (!uCheck.ok || typeof passwordRaw !== 'string' || !passwordRaw) {
     verifyPassword('invalid-check', DUMMY_PASSWORD_HASH);
     return { ok: false, status: 401, error: 'Invalid username or password.' };
   }
 
-  const row = db
-    .prepare(
-      `SELECT ${USER_SELECT_COLS} FROM users WHERE username_lower = ?`
-    )
-    .get(uCheck.lower) as DbUserRow | undefined;
+  const res = await client.execute({
+    sql: `SELECT ${USER_SELECT_COLS} FROM users WHERE username_lower = ?`,
+    args: [uCheck.lower],
+  });
+  const row = res.rows[0] ? rowToDbUser(res.rows[0]) : undefined;
 
   const envAdminPwd = getEnvAdminPassword(uCheck.lower);
   if (envAdminPwd && ADMIN_USERNAMES.has(uCheck.lower)) {
@@ -518,18 +697,17 @@ export function authenticateUser(
     if (!matches) {
       return { ok: false, status: 401, error: 'Invalid username or password.' };
     }
-    syncEnvConfiguredAdmins();
-    const synced = db
-      .prepare(
-        `SELECT ${USER_SELECT_COLS} FROM users WHERE username_lower = ?`
-      )
-      .get(uCheck.lower) as unknown as DbUserRow;
+    await syncEnvConfiguredAdminsInternal();
+    const syncedRes = await client.execute({
+      sql: `SELECT ${USER_SELECT_COLS} FROM users WHERE username_lower = ?`,
+      args: [uCheck.lower],
+    });
+    const synced = rowToDbUser(syncedRes.rows[0]);
     const now = new Date().toISOString();
-    db.prepare('UPDATE users SET last_login_at = ?, updated_at = ? WHERE id = ?').run(
-      now,
-      now,
-      synced.id
-    );
+    await client.execute({
+      sql: 'UPDATE users SET last_login_at = ?, updated_at = ? WHERE id = ?',
+      args: [now, now, synced.id],
+    });
     synced.last_login_at = now;
     return { ok: true, user: toPublicUser(synced) };
   }
@@ -559,22 +737,22 @@ export function authenticateUser(
   }
 
   const now = new Date().toISOString();
-  db.prepare('UPDATE users SET last_login_at = ?, updated_at = ? WHERE id = ?').run(
-    now,
-    now,
-    row.id
-  );
+  await client.execute({
+    sql: 'UPDATE users SET last_login_at = ?, updated_at = ? WHERE id = ?',
+    args: [now, now, row.id],
+  });
   row.last_login_at = now;
 
   return { ok: true, user: toPublicUser(row) };
 }
 
-export function changeOwnPassword(
+export async function changeOwnPassword(
   userId: string,
   usernameLower: string,
   currentPasswordRaw: unknown,
   newPasswordRaw: unknown
-): { ok: true } | { ok: false; status: number; error: string } {
+): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+  await ensureDbReady();
   if (getEnvAdminPassword(usernameLower)) {
     return {
       ok: false,
@@ -592,24 +770,25 @@ export function changeOwnPassword(
     return { ok: false, status: 400, error: newCheck.error };
   }
 
-  const row = db
-    .prepare('SELECT id, password_hash FROM users WHERE id = ?')
-    .get(userId) as { id: string; password_hash: string } | undefined;
+  const res = await client.execute({
+    sql: 'SELECT id, password_hash FROM users WHERE id = ?',
+    args: [userId],
+  });
+  const row = res.rows[0];
 
   if (!row) {
     return { ok: false, status: 404, error: 'Account not found.' };
   }
 
-  if (!verifyPassword(currentPasswordRaw, row.password_hash)) {
+  if (!verifyPassword(currentPasswordRaw, String(row.password_hash))) {
     return { ok: false, status: 401, error: 'Current password is incorrect.' };
   }
 
   const now = new Date().toISOString();
-  db.prepare('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?').run(
-    hashPassword(newCheck.password),
-    now,
-    userId
-  );
+  await client.execute({
+    sql: 'UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?',
+    args: [hashPassword(newCheck.password), now, userId],
+  });
 
   return { ok: true };
 }
@@ -618,10 +797,10 @@ function escapeSqlLike(input: string): string {
   return input.replace(/[\\%_]/g, (m) => `\\${m}`);
 }
 
-export function listAllUsersForAdmin(
+export async function listAllUsersForAdmin(
   searchQuery = '',
   statusFilter: 'all' | UserStatus = 'all'
-): {
+): Promise<{
   users: PublicUser[];
   summary: {
     total: number;
@@ -630,12 +809,12 @@ export function listAllUsersForAdmin(
     banned: number;
     admins: number;
   };
-} {
-  const allRows = db
-    .prepare(
-      `SELECT ${USER_SELECT_COLS} FROM users ORDER BY created_at DESC`
-    )
-    .all() as unknown as DbUserRow[];
+}> {
+  await ensureDbReady();
+  const allRes = await client.execute(
+    `SELECT ${USER_SELECT_COLS} FROM users ORDER BY created_at DESC`
+  );
+  const allRows = allRes.rows.map(rowToDbUser);
 
   const summary = {
     total: allRows.length,
@@ -657,14 +836,14 @@ export function listAllUsersForAdmin(
   let rows: DbUserRow[];
   if (trimmed) {
     const pattern = `%${escapeSqlLike(trimmed)}%`;
-    rows = db
-      .prepare(
-        `SELECT id, username, username_lower, password_hash, role, status, permissions, created_at, updated_at, last_login_at
-         FROM users
-         WHERE username_lower LIKE ? ESCAPE '\\'
-         ORDER BY created_at DESC`
-      )
-      .all(pattern) as unknown as DbUserRow[];
+    const filteredRes = await client.execute({
+      sql: `SELECT ${USER_SELECT_COLS}
+            FROM users
+            WHERE username_lower LIKE ? ESCAPE '\\'
+            ORDER BY created_at DESC`,
+      args: [pattern],
+    });
+    rows = filteredRes.rows.map(rowToDbUser);
   } else {
     rows = allRows;
   }
@@ -676,15 +855,16 @@ export function listAllUsersForAdmin(
   return { users, summary };
 }
 
-export function adminUpdateUserStatus(
+export async function adminUpdateUserStatus(
   targetUserId: string,
   nextStatus: UserStatus
-): { ok: true; user: PublicUser } | { ok: false; status: number; error: string } {
-  const row = db
-    .prepare(
-      `SELECT ${USER_SELECT_COLS} FROM users WHERE id = ?`
-    )
-    .get(targetUserId) as DbUserRow | undefined;
+): Promise<{ ok: true; user: PublicUser } | { ok: false; status: number; error: string }> {
+  await ensureDbReady();
+  const res = await client.execute({
+    sql: `SELECT ${USER_SELECT_COLS} FROM users WHERE id = ?`,
+    args: [targetUserId],
+  });
+  const row = res.rows[0] ? rowToDbUser(res.rows[0]) : undefined;
 
   if (!row) {
     return { ok: false, status: 404, error: 'User not found.' };
@@ -695,39 +875,38 @@ export function adminUpdateUserStatus(
   }
 
   const now = new Date().toISOString();
-  db.prepare('UPDATE users SET status = ?, updated_at = ? WHERE id = ?').run(
-    nextStatus,
-    now,
-    targetUserId
-  );
+  await client.execute({
+    sql: 'UPDATE users SET status = ?, updated_at = ? WHERE id = ?',
+    args: [nextStatus, now, targetUserId],
+  });
 
   if (nextStatus !== 'active') {
-    revokeUserSessions(targetUserId);
+    await revokeUserSessions(targetUserId);
   }
 
-  const updated = db
-    .prepare(
-      `SELECT ${USER_SELECT_COLS} FROM users WHERE id = ?`
-    )
-    .get(targetUserId) as unknown as DbUserRow;
+  const updatedRes = await client.execute({
+    sql: `SELECT ${USER_SELECT_COLS} FROM users WHERE id = ?`,
+    args: [targetUserId],
+  });
 
-  return { ok: true, user: toPublicUser(updated) };
+  return { ok: true, user: toPublicUser(rowToDbUser(updatedRes.rows[0])) };
 }
 
-export function adminUpdateUserPermissions(
+export async function adminUpdateUserPermissions(
   targetUserId: string,
   permissionsInput: unknown
-): { ok: true; user: PublicUser } | { ok: false; status: number; error: string } {
+): Promise<{ ok: true; user: PublicUser } | { ok: false; status: number; error: string }> {
+  await ensureDbReady();
   const cleaned = sanitizePermissionsInput(permissionsInput);
   if (!cleaned) {
     return { ok: false, status: 400, error: 'Invalid permissions list.' };
   }
 
-  const row = db
-    .prepare(
-      `SELECT ${USER_SELECT_COLS} FROM users WHERE id = ?`
-    )
-    .get(targetUserId) as DbUserRow | undefined;
+  const res = await client.execute({
+    sql: `SELECT ${USER_SELECT_COLS} FROM users WHERE id = ?`,
+    args: [targetUserId],
+  });
+  const row = res.rows[0] ? rowToDbUser(res.rows[0]) : undefined;
 
   if (!row) {
     return { ok: false, status: 404, error: 'User not found.' };
@@ -742,39 +921,40 @@ export function adminUpdateUserPermissions(
   }
 
   const now = new Date().toISOString();
-  db.prepare('UPDATE users SET permissions = ?, updated_at = ? WHERE id = ?').run(
-    JSON.stringify(cleaned),
-    now,
-    targetUserId
-  );
+  await client.execute({
+    sql: 'UPDATE users SET permissions = ?, updated_at = ? WHERE id = ?',
+    args: [JSON.stringify(cleaned), now, targetUserId],
+  });
 
-  const updated = db
-    .prepare(
-      `SELECT ${USER_SELECT_COLS} FROM users WHERE id = ?`
-    )
-    .get(targetUserId) as unknown as DbUserRow;
+  const updatedRes = await client.execute({
+    sql: `SELECT ${USER_SELECT_COLS} FROM users WHERE id = ?`,
+    args: [targetUserId],
+  });
 
-  return { ok: true, user: toPublicUser(updated) };
+  return { ok: true, user: toPublicUser(rowToDbUser(updatedRes.rows[0])) };
 }
 
-export function adminResetUserPassword(
+export async function adminResetUserPassword(
   targetUserId: string,
   newPasswordRaw: unknown
-): { ok: true } | { ok: false; status: number; error: string } {
+): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+  await ensureDbReady();
   const pCheck = validatePassword(newPasswordRaw);
   if (!pCheck.ok) {
     return { ok: false, status: 400, error: pCheck.error };
   }
 
-  const row = db
-    .prepare('SELECT id, username_lower FROM users WHERE id = ?')
-    .get(targetUserId) as { id: string; username_lower: string } | undefined;
+  const res = await client.execute({
+    sql: 'SELECT id, username_lower FROM users WHERE id = ?',
+    args: [targetUserId],
+  });
+  const row = res.rows[0];
 
   if (!row) {
     return { ok: false, status: 404, error: 'User not found.' };
   }
 
-  if (ADMIN_USERNAMES.has(row.username_lower)) {
+  if (ADMIN_USERNAMES.has(String(row.username_lower))) {
     return {
       ok: false,
       status: 403,
@@ -783,48 +963,57 @@ export function adminResetUserPassword(
   }
 
   const now = new Date().toISOString();
-  db.prepare('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?').run(
-    hashPassword(pCheck.password),
-    now,
-    targetUserId
-  );
-  revokeUserSessions(targetUserId);
+  await client.execute({
+    sql: 'UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?',
+    args: [hashPassword(pCheck.password), now, targetUserId],
+  });
+  await revokeUserSessions(targetUserId);
 
   return { ok: true };
 }
 
-export function adminDeleteUser(
+export async function adminDeleteUser(
   targetUserId: string,
   actingAdminId: string
-): { ok: true } | { ok: false; status: number; error: string } {
+): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+  await ensureDbReady();
   if (targetUserId === actingAdminId) {
     return { ok: false, status: 403, error: 'You cannot delete your own account.' };
   }
 
-  const row = db
-    .prepare('SELECT id, username_lower FROM users WHERE id = ?')
-    .get(targetUserId) as { id: string; username_lower: string } | undefined;
+  const res = await client.execute({
+    sql: 'SELECT id, username_lower FROM users WHERE id = ?',
+    args: [targetUserId],
+  });
+  const row = res.rows[0];
 
   if (!row) {
     return { ok: false, status: 404, error: 'User not found.' };
   }
 
-  if (ADMIN_USERNAMES.has(row.username_lower)) {
+  if (ADMIN_USERNAMES.has(String(row.username_lower))) {
     return { ok: false, status: 403, error: 'Administrator accounts cannot be deleted.' };
   }
 
-  revokeUserSessions(targetUserId);
-  db.prepare('DELETE FROM users WHERE id = ?').run(targetUserId);
+  await revokeUserSessions(targetUserId);
+  await client.execute({
+    sql: 'DELETE FROM users WHERE id = ?',
+    args: [targetUserId],
+  });
   return { ok: true };
 }
 
-export function updateUserLastRoute(
+export async function updateUserLastRoute(
   userId: string,
   role: UserRole,
   rawRoute: unknown
-): string {
+): Promise<string> {
+  await ensureDbReady();
   const safeRoute = sanitizeRouteForRole(rawRoute, role);
-  db.prepare('UPDATE users SET last_route = ? WHERE id = ?').run(safeRoute, userId);
+  await client.execute({
+    sql: 'UPDATE users SET last_route = ? WHERE id = ?',
+    args: [safeRoute, userId],
+  });
   return safeRoute;
 }
 
@@ -834,8 +1023,9 @@ export interface SavedProfileSummary {
   status: UserStatus;
 }
 
-export function resolveSavedProfiles(usernamesInput: unknown): SavedProfileSummary[] {
+export async function resolveSavedProfiles(usernamesInput: unknown): Promise<SavedProfileSummary[]> {
   if (!Array.isArray(usernamesInput)) return [];
+  await ensureDbReady();
   const seen = new Set<string>();
   const results: SavedProfileSummary[] = [];
 
@@ -846,21 +1036,24 @@ export function resolveSavedProfiles(usernamesInput: unknown): SavedProfileSumma
     if (!lower || seen.has(lower)) continue;
     seen.add(lower);
 
-    const row = db
-      .prepare('SELECT username, username_lower, status FROM users WHERE username_lower = ?')
-      .get(lower) as { username: string; username_lower: string; status: string } | undefined;
+    const res = await client.execute({
+      sql: 'SELECT username, username_lower, status FROM users WHERE username_lower = ?',
+      args: [lower],
+    });
+    const row = res.rows[0];
 
     if (!row) continue;
-    const role = resolveEffectiveRole(row.username_lower);
+    const role = resolveEffectiveRole(String(row.username_lower));
+    const rawStatus = String(row.status);
     const status: UserStatus =
       role === 'admin'
         ? 'active'
-        : row.status === 'suspended' || row.status === 'banned'
-          ? row.status
+        : rawStatus === 'suspended' || rawStatus === 'banned'
+          ? rawStatus
           : 'active';
 
     results.push({
-      username: row.username,
+      username: String(row.username),
       role,
       status,
     });

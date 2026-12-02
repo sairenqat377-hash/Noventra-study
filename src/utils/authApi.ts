@@ -6,6 +6,27 @@ import {
   UserStatus,
 } from '../types/auth';
 
+// Temporary toggle to disable registration/login without deleting auth code or data.
+// Set VITE_ENABLE_AUTH=true (or change this to true) to restore authentication.
+export const AUTH_ENABLED =
+  typeof import.meta !== 'undefined' && import.meta.env?.VITE_ENABLE_AUTH === 'true';
+
+// Configurable backend base URL for static hosting like GitHub Pages.
+// Empty string falls back to same-origin relative /api/* paths in local dev / unified hosting.
+const RAW_API_BASE_URL =
+  typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_URL
+    ? String(import.meta.env.VITE_API_URL).trim().replace(/\/+$/, '')
+    : '';
+
+export function getApiBaseUrl(): string {
+  return RAW_API_BASE_URL;
+}
+
+export function resolveApiUrl(urlPath: string): string {
+  if (!urlPath.startsWith('/api/')) return urlPath;
+  return RAW_API_BASE_URL ? `${RAW_API_BASE_URL}${urlPath}` : urlPath;
+}
+
 // Session token is held strictly in JS memory (never in localStorage or sessionStorage).
 // Cross-reload persistence when Remember Me is enabled uses the server's HttpOnly cookie.
 let inMemorySessionToken: string | null = null;
@@ -71,21 +92,22 @@ export async function authFetch(
   input: RequestInfo | URL,
   init: RequestInit = {}
 ): Promise<Response> {
+  const target = typeof input === 'string' ? resolveApiUrl(input) : input;
   const headers = new Headers(init.headers);
   if (!headers.has('X-Requested-With')) {
     headers.set('X-Requested-With', 'Noventra-Client');
   }
-  if (inMemorySessionToken && !headers.has('Authorization')) {
+  if (AUTH_ENABLED && inMemorySessionToken && !headers.has('Authorization')) {
     headers.set('Authorization', `Bearer ${inMemorySessionToken}`);
   }
 
-  const res = await fetch(input, {
+  const res = await fetch(target, {
     ...init,
-    credentials: 'include',
+    credentials: AUTH_ENABLED ? 'include' : 'same-origin',
     headers,
   });
 
-  if (res.status === 401) {
+  if (AUTH_ENABLED && res.status === 401) {
     inMemorySessionToken = null;
     if (sessionExpiredHandler) {
       sessionExpiredHandler('Your session expired. Please sign in again.');
@@ -98,6 +120,7 @@ async function apiRequest<T>(
   url: string,
   options: { method?: string; body?: unknown } = {}
 ): Promise<T> {
+  const targetUrl = resolveApiUrl(url);
   const headers: Record<string, string> = {
     'X-Requested-With': 'Noventra-Client',
   };
@@ -108,15 +131,26 @@ async function apiRequest<T>(
     headers['Content-Type'] = 'application/json';
   }
 
-  const res = await fetch(url, {
+  const res = await fetch(targetUrl, {
     method: options.method || 'GET',
     credentials: 'include',
     headers,
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
   });
 
-  const data = (await res.json().catch(() => ({}))) as T & { error?: string };
+  const contentType = res.headers.get('content-type') || '';
+  const data = (
+    contentType.includes('application/json') ? await res.json().catch(() => ({})) : {}
+  ) as T & { error?: string };
+
   if (!res.ok) {
+    if (res.status === 405 || (!RAW_API_BASE_URL && contentType.includes('text/html'))) {
+      throw new Error(
+        RAW_API_BASE_URL
+          ? `Backend endpoint rejected this request (HTTP ${res.status}). Check your VITE_API_URL server configuration.`
+          : 'Backend server URL (VITE_API_URL) is not configured for static hosting. Deploy the Express server and set VITE_API_URL.'
+      );
+    }
     if (
       res.status === 401 &&
       !url.startsWith('/api/auth/login') &&
@@ -136,7 +170,7 @@ export async function fetchBootstrapStatus(): Promise<{ unclaimedAdmins: string[
 }
 
 export async function fetchCurrentUser(): Promise<{ user: AuthUser | null; error?: string }> {
-  const res = await fetch('/api/auth/me', {
+  const res = await fetch(resolveApiUrl('/api/auth/me'), {
     method: 'GET',
     credentials: 'include',
     headers: {
@@ -144,9 +178,21 @@ export async function fetchCurrentUser(): Promise<{ user: AuthUser | null; error
       ...(inMemorySessionToken ? { Authorization: `Bearer ${inMemorySessionToken}` } : {}),
     },
   });
-  const data = (await res.json().catch(() => ({}))) as { user?: AuthUser | null; error?: string };
+  const contentType = res.headers.get('content-type') || '';
+  const data = (
+    contentType.includes('application/json') ? await res.json().catch(() => ({})) : {}
+  ) as { user?: AuthUser | null; error?: string };
+
   if (!res.ok) {
     inMemorySessionToken = null;
+    if ((res.status === 404 || res.status === 405) && !contentType.includes('application/json')) {
+      return {
+        user: null,
+        error: RAW_API_BASE_URL
+          ? 'Unable to reach the Noventra authentication API at VITE_API_URL.'
+          : 'Backend server URL (VITE_API_URL) is not configured yet for static hosting.',
+      };
+    }
     return { user: null, error: data.error };
   }
   return { user: data.user ?? null };

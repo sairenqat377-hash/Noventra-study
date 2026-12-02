@@ -122,7 +122,7 @@ export const LivelyBackground: React.FC = () => {
       aria-hidden="true"
     >
       <img
-        src="/src/assets/images/noventra_purple_bg_1796074582808.jpg"
+        src={`${import.meta.env.BASE_URL}src/assets/images/noventra_purple_bg_1796074582808.jpg`}
         alt=""
         referrerPolicy="no-referrer"
         className="h-full w-full scale-105 object-cover opacity-55 dark:opacity-75"

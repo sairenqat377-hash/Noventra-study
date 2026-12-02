@@ -6,11 +6,6 @@ import {
   UserStatus,
 } from '../types/auth';
 
-// Temporary toggle to disable registration/login without deleting auth code or data.
-// Set VITE_ENABLE_AUTH=true (or change this to true) to restore authentication.
-export const AUTH_ENABLED =
-  typeof import.meta !== 'undefined' && import.meta.env?.VITE_ENABLE_AUTH === 'true';
-
 // Configurable backend base URL for static hosting like GitHub Pages.
 // Empty string falls back to same-origin relative /api/* paths in local dev / unified hosting.
 const RAW_API_BASE_URL =
@@ -97,17 +92,17 @@ export async function authFetch(
   if (!headers.has('X-Requested-With')) {
     headers.set('X-Requested-With', 'Noventra-Client');
   }
-  if (AUTH_ENABLED && inMemorySessionToken && !headers.has('Authorization')) {
+  if (inMemorySessionToken && !headers.has('Authorization')) {
     headers.set('Authorization', `Bearer ${inMemorySessionToken}`);
   }
 
   const res = await fetch(target, {
     ...init,
-    credentials: AUTH_ENABLED ? 'include' : 'same-origin',
+    credentials: 'include',
     headers,
   });
 
-  if (AUTH_ENABLED && res.status === 401) {
+  if (res.status === 401) {
     inMemorySessionToken = null;
     if (sessionExpiredHandler) {
       sessionExpiredHandler('Your session expired. Please sign in again.');

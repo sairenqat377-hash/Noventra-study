@@ -34,9 +34,6 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const SESSION_COOKIE_NAME = 'noventra_session';
-// Temporary toggle to disable registration/login without deleting auth code or database data.
-// Set NOVENTRA_ENABLE_AUTH=true (or change this to true) to restore authentication.
-const AUTH_ENABLED = process.env.NOVENTRA_ENABLE_AUTH === 'true';
 
 interface AuthenticatedRequest extends Request {
   authUser?: PublicUser;
@@ -198,22 +195,6 @@ async function requireAuth(
   res: Response,
   next: NextFunction
 ): Promise<void> {
-  if (!AUTH_ENABLED) {
-    req.authUser = {
-      id: 'public-guest',
-      username: 'Guest',
-      role: 'user',
-      status: 'active',
-      permissions: ['games', 'apps', 'ai', 'unblocker', 'custom_links'],
-      lastRoute: 'noventra://newtab',
-      createdAt: '',
-      updatedAt: '',
-      lastLoginAt: null,
-    };
-    next();
-    return;
-  }
-
   const extracted = extractSessionToken(req);
   if (!extracted) {
     res.status(401).json({ error: 'Authentication required.' });
@@ -249,13 +230,6 @@ async function requireAuth(
 }
 
 function requireAdmin(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
-  if (!AUTH_ENABLED) {
-    res.status(503).json({
-      error: 'Authentication and administrator controls are temporarily disabled.',
-      authDisabled: true,
-    });
-    return;
-  }
   if (
     !req.authUser ||
     req.authUser.role !== 'admin' ||
@@ -677,9 +651,7 @@ async function fetchDuckDuckGoResults(query: string): Promise<{
 export async function createNoventraApp(options?: {
   skipVite?: boolean;
 }): Promise<express.Express> {
-  if (AUTH_ENABLED) {
-    await ensureDbReady();
-  }
+  await ensureDbReady();
   const app = express();
 
   app.set('trust proxy', 1);
@@ -754,32 +726,12 @@ export async function createNoventraApp(options?: {
 
   app.get('/api/health', (_req: Request, res: Response) => {
     const persistence = getDbPersistenceInfo();
-    res.json({
-      ok: true,
-      service: 'noventra-api',
-      storage: persistence.mode,
-      authEnabled: AUTH_ENABLED,
-    });
+    res.json({ ok: true, service: 'noventra-api', storage: persistence.mode });
   });
-
-  const requireAuthEnabled = (_req: Request, res: Response, next: NextFunction) => {
-    if (!AUTH_ENABLED) {
-      res.status(503).json({
-        error: 'Account registration and sign-in are temporarily disabled.',
-        authDisabled: true,
-      });
-      return;
-    }
-    next();
-  };
 
   const authJsonParser = express.json({ limit: '64kb' });
 
   app.get('/api/auth/bootstrap-status', async (_req: Request, res: Response, next: NextFunction) => {
-    if (!AUTH_ENABLED) {
-      res.json({ unclaimedAdmins: [], authDisabled: true });
-      return;
-    }
     try {
       const unclaimedAdmins = await getUnclaimedAdminUsernames();
       res.json({ unclaimedAdmins });
@@ -789,10 +741,6 @@ export async function createNoventraApp(options?: {
   });
 
   app.get('/api/auth/me', async (req: Request, res: Response, next: NextFunction) => {
-    if (!AUTH_ENABLED) {
-      res.json({ user: null, authDisabled: true });
-      return;
-    }
     try {
       const extracted = extractSessionToken(req);
       if (!extracted) {
@@ -818,7 +766,6 @@ export async function createNoventraApp(options?: {
 
   app.post(
     '/api/auth/saved-profiles',
-    requireAuthEnabled,
     authJsonParser,
     async (req: Request, res: Response, next: NextFunction) => {
       try {
@@ -837,7 +784,6 @@ export async function createNoventraApp(options?: {
 
   app.put(
     '/api/auth/last-route',
-    requireAuthEnabled,
     authJsonParser,
     requireAuth,
     async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
@@ -854,7 +800,6 @@ export async function createNoventraApp(options?: {
 
   app.post(
     '/api/auth/register',
-    requireAuthEnabled,
     authJsonParser,
     async (req: Request, res: Response, next: NextFunction) => {
       try {
@@ -887,7 +832,6 @@ export async function createNoventraApp(options?: {
 
   app.post(
     '/api/auth/claim-admin',
-    requireAuthEnabled,
     authJsonParser,
     async (req: Request, res: Response, next: NextFunction) => {
       try {
@@ -920,7 +864,6 @@ export async function createNoventraApp(options?: {
 
   app.post(
     '/api/auth/login',
-    requireAuthEnabled,
     authJsonParser,
     async (req: Request, res: Response, next: NextFunction) => {
       try {
@@ -951,7 +894,7 @@ export async function createNoventraApp(options?: {
     }
   );
 
-  app.post('/api/auth/logout', requireAuthEnabled, async (req: Request, res: Response, next: NextFunction) => {
+  app.post('/api/auth/logout', async (req: Request, res: Response, next: NextFunction) => {
     try {
       const extracted = extractSessionToken(req);
       if (extracted) {
@@ -970,7 +913,6 @@ export async function createNoventraApp(options?: {
 
   app.post(
     '/api/auth/change-password',
-    requireAuthEnabled,
     authJsonParser,
     requireAuth,
     async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
@@ -1214,14 +1156,10 @@ export async function createNoventraApp(options?: {
     }
   });
 
-  // Block direct unauthenticated access to all games, apps, catalogs, and logos when AUTH_ENABLED is true
+  // Block direct unauthenticated access to all games, apps, catalogs, and logos
   const PROTECTED_PREFIXES = ['/games', '/apps', '/catalogs', '/logos'];
   const AI_APP_PREFIXES = ['/apps/minimax-bot', '/apps/prompt-builder'];
   app.use(async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
-    if (!AUTH_ENABLED) {
-      next();
-      return;
-    }
     let decodedPath = req.path || '/';
     try {
       decodedPath = decodeURIComponent(decodedPath);

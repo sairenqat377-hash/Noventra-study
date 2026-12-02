@@ -1,4 +1,4 @@
-import { createClient, type Client, type InStatement, type Row } from '@libsql/client';
+import { createClient, type Client, type Row } from '@libsql/client';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -55,22 +55,20 @@ interface DbUserRow {
 const USER_SELECT_COLS =
   'id, username, username_lower, password_hash, role, status, permissions, last_route, created_at, updated_at, last_login_at';
 
-interface DbConfigInfo {
-  url: string;
-  authToken?: string;
-  dbFilePath?: string;
+function createDbClient(): {
+  client: Client;
   isPersistentRemote: boolean;
   isCustomPersistentPath: boolean;
-}
-
-function resolveDbConfig(): DbConfigInfo {
+} {
   const tursoUrl = process.env.TURSO_DATABASE_URL?.trim();
   const tursoAuthToken = process.env.TURSO_AUTH_TOKEN?.trim();
 
   if (tursoUrl) {
     return {
-      url: tursoUrl,
-      ...(tursoAuthToken ? { authToken: tursoAuthToken } : {}),
+      client: createClient({
+        url: tursoUrl,
+        ...(tursoAuthToken ? { authToken: tursoAuthToken } : {}),
+      }),
       isPersistentRemote: true,
       isCustomPersistentPath: true,
     };
@@ -94,56 +92,27 @@ function resolveDbConfig(): DbConfigInfo {
     }
   }
 
+  fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+
   return {
-    url: `file:${dbPath}`,
-    dbFilePath: dbPath,
+    client: createClient({ url: `file:${dbPath}` }),
     isPersistentRemote: false,
     isCustomPersistentPath,
   };
 }
 
-let dbClient: Client | null = null;
-let warnedEphemeral = false;
+const { client, isPersistentRemote, isCustomPersistentPath } = createDbClient();
 
-function getDbClient(): Client {
-  if (!dbClient) {
-    const cfg = resolveDbConfig();
-    if (
-      !warnedEphemeral &&
-      (process.env.NODE_ENV === 'production' || process.env.VERCEL === '1') &&
-      !cfg.isCustomPersistentPath
-    ) {
-      warnedEphemeral = true;
-      console.warn(
-        '[Noventra] Warning: Neither TURSO_DATABASE_URL nor NOVENTRA_DATA_DIR is set. Using ephemeral local SQLite storage; configure Turso (TURSO_DATABASE_URL + TURSO_AUTH_TOKEN) or a persistent volume so user accounts survive restarts.'
-      );
-    }
-    if (cfg.dbFilePath) {
-      fs.mkdirSync(path.dirname(cfg.dbFilePath), { recursive: true });
-    }
-    dbClient = createClient({
-      url: cfg.url,
-      ...(cfg.authToken ? { authToken: cfg.authToken } : {}),
-    });
-  }
-  return dbClient;
+if ((process.env.NODE_ENV === 'production' || process.env.VERCEL === '1') && !isCustomPersistentPath) {
+  console.warn(
+    '[Noventra] Warning: Neither TURSO_DATABASE_URL nor NOVENTRA_DATA_DIR is set. Using ephemeral local SQLite storage; configure Turso (TURSO_DATABASE_URL + TURSO_AUTH_TOKEN) or a persistent volume so user accounts survive restarts.'
+  );
 }
-
-const client = {
-  execute: (stmt: InStatement) => getDbClient().execute(stmt),
-  close: () => {
-    if (dbClient) {
-      dbClient.close();
-      dbClient = null;
-    }
-  },
-};
 
 let initPromise: Promise<void> | null = null;
 
 async function initializeDatabase(): Promise<void> {
-  const cfg = resolveDbConfig();
-  if (!cfg.isPersistentRemote) {
+  if (!isPersistentRemote) {
     await client.execute('PRAGMA journal_mode = WAL;');
     await client.execute('PRAGMA synchronous = NORMAL;');
     await client.execute('PRAGMA busy_timeout = 5000;');
@@ -201,16 +170,14 @@ export function ensureDbReady(): Promise<void> {
 }
 
 export function getDbPersistenceInfo(): { mode: 'turso' | 'local-persistent' | 'local-ephemeral' } {
-  const cfg = resolveDbConfig();
-  if (cfg.isPersistentRemote) return { mode: 'turso' };
-  if (cfg.isCustomPersistentPath) return { mode: 'local-persistent' };
+  if (isPersistentRemote) return { mode: 'turso' };
+  if (isCustomPersistentPath) return { mode: 'local-persistent' };
   return { mode: 'local-ephemeral' };
 }
 
 export async function closeAuthDb(): Promise<void> {
-  if (!dbClient) return;
   try {
-    if (!resolveDbConfig().isPersistentRemote) {
+    if (!isPersistentRemote) {
       await client.execute('PRAGMA wal_checkpoint(TRUNCATE);');
     }
   } catch {
@@ -221,7 +188,6 @@ export async function closeAuthDb(): Promise<void> {
   } catch {
     // Ignore close errors
   }
-  initPromise = null;
 }
 
 function rowToDbUser(row: Row): DbUserRow {

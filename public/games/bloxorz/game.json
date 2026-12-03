@@ -1,0 +1,12 @@
+{
+  "id": "bloxorz",
+  "title": "Bloxorz",
+  "category": "Puzzle",
+  "description": "Roll a 2x1 block across floating tile bridges and drop cleanly into the square hole.",
+  "controls": "Arrow keys",
+  "iframeUrl": "https://ubg89.github.io/Bloxorz/",
+  "accentColor": "#6366F1",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/bloxorz.png"
+}

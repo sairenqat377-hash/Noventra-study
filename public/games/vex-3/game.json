@@ -1,0 +1,12 @@
+{
+  "id": "vex-3",
+  "title": "Vex 3",
+  "category": "Platformer",
+  "description": "Iconic Vex parkour sequel featuring swimming, gliding, and spinning blades.",
+  "controls": "WASD / Arrow keys",
+  "iframeUrl": "https://ubg98.github.io/Vex3/",
+  "accentColor": "#991B1B",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/vex-3.png"
+}

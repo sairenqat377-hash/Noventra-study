@@ -1,0 +1,12 @@
+{
+  "id": "checkers-online",
+  "title": "Checkers",
+  "category": "Board",
+  "description": "Classic 8x8 strategy board game against smart AI or a local friend.",
+  "controls": "Mouse click pieces",
+  "iframeUrl": "https://playpager.com/embed/checkers/index.html",
+  "accentColor": "#DC2626",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/checkers-online.jpg"
+}

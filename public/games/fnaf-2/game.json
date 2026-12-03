@@ -1,0 +1,12 @@
+{
+  "id": "fnaf-2",
+  "title": "Five Nights at Freddy's 2",
+  "category": "Horror",
+  "description": "Monitor the Fazbear facility with the Freddy mask, flashlight, and music box.",
+  "controls": "Mouse click cameras, mask, and vents",
+  "iframeUrl": "https://ubg98.github.io/FNAF2/",
+  "accentColor": "#B91C1C",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/fnaf-2.png"
+}

@@ -1,0 +1,12 @@
+{
+  "id": "gunblood",
+  "title": "Gunblood",
+  "category": "Action",
+  "description": "Test your Wild West quick-draw reflexes across 9 intense cowboy duels.",
+  "controls": "Mouse aim and shoot",
+  "iframeUrl": "https://ubg89.github.io/Gunblood/",
+  "accentColor": "#991B1B",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/gunblood.png"
+}

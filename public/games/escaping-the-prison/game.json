@@ -1,0 +1,12 @@
+{
+  "id": "escaping-the-prison",
+  "title": "Escaping the Prison",
+  "category": "Adventure",
+  "description": "Help Henry Stickmin break out with hilarious gadgets and multiple branching endings.",
+  "controls": "Mouse click choices",
+  "iframeUrl": "https://ubg89.github.io/EscapingThePrison/",
+  "accentColor": "#475569",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/escaping-the-prison.png"
+}

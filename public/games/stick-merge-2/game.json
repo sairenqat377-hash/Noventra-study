@@ -1,0 +1,12 @@
+{
+  "id": "stick-merge-2",
+  "title": "Stick Merge 2",
+  "category": "Action",
+  "description": "Combine weapons in your arsenal to unlock stronger firearms and clear stickman waves.",
+  "controls": "Mouse drag to merge · Aim and shoot",
+  "iframeUrl": "https://ubg98.github.io/StickMerge2/",
+  "accentColor": "#EF4444",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/stick-merge-2.png"
+}

@@ -1,0 +1,12 @@
+{
+  "id": "solitaire-online",
+  "title": "Solitaire",
+  "category": "Puzzle",
+  "description": "Clean Klondike card solitaire for quick relaxing breaks.",
+  "controls": "Mouse drag and click",
+  "iframeUrl": "https://playpager.com/embed/solitaire/index.html",
+  "accentColor": "#16A34A",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/solitaire-online.jpg"
+}

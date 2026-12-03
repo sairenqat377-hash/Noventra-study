@@ -1,0 +1,12 @@
+{
+  "id": "ball-sort-soccer",
+  "title": "Ball Sort Soccer",
+  "category": "Puzzle",
+  "description": "Sort soccer balls into matching tubes without getting trapped.",
+  "controls": "Mouse click / Touch",
+  "iframeUrl": "https://ubg98.github.io/BallSortSoccer/",
+  "accentColor": "#16A34A",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/ball-sort-soccer.png"
+}

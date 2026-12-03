@@ -1,0 +1,12 @@
+{
+  "id": "geometry-jump",
+  "title": "Geometry Jump",
+  "category": "Rhythm",
+  "description": "Time precise leaps and gravity flips over geometric spikes.",
+  "controls": "Spacebar / Click",
+  "iframeUrl": "https://ubg98.github.io/GeometryJump/",
+  "accentColor": "#8B5CF6",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/geometry-jump.png"
+}

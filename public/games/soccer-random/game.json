@@ -1,0 +1,12 @@
+{
+  "id": "soccer-random",
+  "title": "Soccer Random",
+  "category": "Sports",
+  "description": "Chaotic one-button ragdoll soccer across changing fields, balls, and physics.",
+  "controls": "W / Up Arrow (1P or 2P)",
+  "iframeUrl": "https://ubg98.github.io/SoccerRandom/",
+  "accentColor": "#16A34A",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/soccer-random.jpg"
+}

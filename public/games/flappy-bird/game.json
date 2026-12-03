@@ -1,0 +1,12 @@
+{
+  "id": "flappy-bird",
+  "title": "Flappy Bird",
+  "category": "Arcade",
+  "description": "Tap to thread your bird cleanly between endless green pipes.",
+  "controls": "Spacebar / Click / Touch",
+  "iframeUrl": "https://flappybird.io/",
+  "accentColor": "#EAB308",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/flappy-bird.png"
+}

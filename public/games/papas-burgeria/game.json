@@ -1,0 +1,12 @@
+{
+  "id": "papas-burgeria",
+  "title": "Papa's Burgeria",
+  "category": "Simulation",
+  "description": "Take orders, grill patties to perfection, and stack custom burgers for hungry customers.",
+  "controls": "Mouse drag and click",
+  "iframeUrl": "https://ubg89.github.io/PapasBurgeria/",
+  "accentColor": "#EA580C",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/papas-burgeria.png"
+}

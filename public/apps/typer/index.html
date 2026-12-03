@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Noventra Speed Typer</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        font-family: ui-monospace, 'JetBrains Mono', 'SFMono-Regular', Menlo, monospace;
+        background: #0d0817;
+        color: #ede9fe;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        padding: 20px;
+      }
+      .app {
+        width: 100%; max-width: 860px;
+        background: #150e24; border: 1px solid #35215c; border-radius: 18px;
+        padding: 24px; display: grid; gap: 18px;
+      }
+      .top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+      h1 { font-size: 18px; font-weight: 700; color: #f5f3ff; }
+      .modes { display: flex; gap: 8px; flex-wrap: wrap; }
+      .pill {
+        background: #22163b; border: 1px solid #3c2866; color: #ddd6fe;
+        border-radius: 999px; padding: 6px 12px; font-size: 12px; cursor: pointer; font-family: inherit;
+      }
+      .pill.active { background: #7c3aed; border-color: #a855f7; color: #fff; }
+      .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+      .stat { background: #0e0919; border: 1px solid #2b1b4a; border-radius: 12px; padding: 12px; }
+      .stat span { display: block; font-size: 11px; color: #a78bfa; }
+      .stat strong { font-size: 22px; color: #fff; margin-top: 3px; display: block; }
+      .prompt {
+        background: #0b0614; border: 1px solid #2e1d4d; border-radius: 14px; padding: 20px;
+        font-size: 19px; line-height: 1.75; user-select: none; min-height: 140px;
+      }
+      .ch.ok { color: #86efac; }
+      .ch.err { color: #fca5a5; background: rgba(239, 68, 68, 0.25); border-radius: 3px; }
+      .ch.cur { background: #7c3aed; color: #fff; border-radius: 3px; }
+      .ch.todo { color: #8b7aa8; }
+      textarea {
+        width: 100%; background: #0e0919; border: 1px solid #3c2866; color: #fff;
+        border-radius: 12px; padding: 12px 14px; font-size: 15px; font-family: inherit; resize: none; outline: none;
+      }
+      textarea:focus { border-color: #a855f7; }
+      .foot { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+      .btn {
+        background: #7c3aed; color: #fff; border: none; border-radius: 10px;
+        padding: 9px 16px; font-size: 13px; font-weight: 700; cursor: pointer; font-family: inherit;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="app">
+      <div class="top">
+        <h1>Noventra Speed Typer</h1>
+        <div class="modes" id="modes"></div>
+      </div>
+
+      <div class="stats">
+        <div class="stat"><span>Time Left</span><strong id="timer">30s</strong></div>
+        <div class="stat"><span>Live WPM</span><strong id="wpm">0</strong></div>
+        <div class="stat"><span>Accuracy</span><strong id="acc">100%</strong></div>
+        <div class="stat"><span>Best WPM</span><strong id="best">0</strong></div>
+      </div>
+
+      <div id="prompt" class="prompt"></div>
+      <textarea id="typer" rows="2" placeholder="Start typing here to begin the timer..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
+
+      <div class="foot">
+        <span style="font-size:12px;color:#c4b5fd;" id="hint">Focus the box and start typing. Press Restart anytime.</span>
+        <button id="restart" class="btn" type="button">New Prompt / Restart</button>
+      </div>
+    </main>
+
+    <script>
+      const PASSAGES = {
+        words: [
+          'focus builds momentum every time you practice deliberately without glancing down at the keyboard stay calm keep your rhythm smooth and watch your speed rise naturally',
+          'modern browsers run full applications games vector editors synthesizers and streaming studios right inside a single lightweight tab with zero installation required',
+          'consistency beats intensity over the long run write small notes review tricky concepts every afternoon and test yourself with active recall before moving forward'
+        ],
+        code: [
+          'const sum = (nums) => nums.reduce((acc, n) => acc + n, 0); console.log(sum([3, 7, 11, 19]));',
+          'async function loadCatalog(url) { const res = await fetch(url); if (!res.ok) throw new Error("Failed"); return res.json(); }',
+          'export function clamp(val, min, max) { return Math.min(max, Math.max(min, val)); }'
+        ]
+      };
+
+      const BEST_KEY = 'noventra_speed_typer_best_v1';
+      let mode = '30s';
+      let duration = 30;
+      let timeLeft = 30;
+      let started = false;
+      let finished = false;
+      let timerId = null;
+      let targetText = '';
+
+      const modesEl = document.getElementById('modes');
+      const promptEl = document.getElementById('prompt');
+      const typer = document.getElementById('typer');
+      const timerEl = document.getElementById('timer');
+      const wpmEl = document.getElementById('wpm');
+      const accEl = document.getElementById('acc');
+      const bestEl = document.getElementById('best');
+      const hintEl = document.getElementById('hint');
+      const restartBtn = document.getElementById('restart');
+
+      function getBest() {
+        return Number(localStorage.getItem(BEST_KEY) || '0') || 0;
+      }
+
+      function renderModes() {
+        const opts = [
+          { key: '15s', label: '15s', sec: 15 },
+          { key: '30s', label: '30s', sec: 30 },
+          { key: '60s', label: '60s', sec: 60 },
+          { key: 'code', label: 'Code Mode', sec: 45 }
+        ];
+        modesEl.replaceChildren();
+        opts.forEach((opt) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'pill' + (mode === opt.key ? ' active' : '');
+          btn.textContent = opt.label;
+          btn.addEventListener('click', () => {
+            mode = opt.key;
+            duration = opt.sec;
+            resetSession();
+          });
+          modesEl.appendChild(btn);
+        });
+      }
+
+      function renderPrompt(typed) {
+        promptEl.replaceChildren();
+        for (let i = 0; i < targetText.length; i++) {
+          const span = document.createElement('span');
+          if (i < typed.length) {
+            span.className = 'ch ' + (typed[i] === targetText[i] ? 'ok' : 'err');
+          } else if (i === typed.length) {
+            span.className = 'ch cur';
+          } else {
+            span.className = 'ch todo';
+          }
+          span.textContent = targetText[i];
+          promptEl.appendChild(span);
+        }
+      }
+
+      function updateStats(typed) {
+        let correct = 0;
+        for (let i = 0; i < typed.length; i++) {
+          if (typed[i] === targetText[i]) correct++;
+        }
+        const elapsedSec = Math.max(1, duration - timeLeft);
+        const wpm = started ? Math.round((correct / 5) / (elapsedSec / 60)) : 0;
+        const acc = typed.length ? Math.round((correct / typed.length) * 100) : 100;
+        wpmEl.textContent = String(wpm);
+        accEl.textContent = acc + '%';
+        if (finished && wpm > getBest()) {
+          localStorage.setItem(BEST_KEY, String(wpm));
+        }
+        bestEl.textContent = String(getBest());
+      }
+
+      function finishSession() {
+        finished = true;
+        if (timerId) clearInterval(timerId);
+        typer.disabled = true;
+        updateStats(typer.value);
+        hintEl.textContent = 'Finished! Click New Prompt / Restart to run another round.';
+      }
+
+      function resetSession() {
+        if (timerId) clearInterval(timerId);
+        started = false;
+        finished = false;
+        timeLeft = duration;
+        const pool = mode === 'code' ? PASSAGES.code : PASSAGES.words;
+        targetText = pool[Math.floor(Math.random() * pool.length)];
+        typer.disabled = false;
+        typer.value = '';
+        timerEl.textContent = timeLeft + 's';
+        hintEl.textContent = 'Focus the box and start typing. Press Restart anytime.';
+        renderModes();
+        renderPrompt('');
+        updateStats('');
+        typer.focus();
+      }
+
+      typer.addEventListener('input', () => {
+        if (finished) return;
+        const typed = typer.value;
+        if (!started && typed.length > 0) {
+          started = true;
+          timerId = setInterval(() => {
+            timeLeft = Math.max(0, timeLeft - 1);
+            timerEl.textContent = timeLeft + 's';
+            updateStats(typer.value);
+            if (timeLeft === 0) finishSession();
+          }, 1000);
+        }
+        renderPrompt(typed);
+        updateStats(typed);
+        if (typed.length >= targetText.length) finishSession();
+      });
+
+      restartBtn.addEventListener('click', resetSession);
+      resetSession();
+    </script>
+  </body>
+</html>

@@ -1,0 +1,12 @@
+{
+  "id": "taming-io",
+  "title": "Taming.io",
+  "category": "Multiplayer",
+  "description": "Tame magical pets, build bases, and battle other survivors in an open io world.",
+  "controls": "WASD + Mouse click",
+  "iframeUrl": "https://taming.io/",
+  "accentColor": "#F59E0B",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/taming-io.png"
+}

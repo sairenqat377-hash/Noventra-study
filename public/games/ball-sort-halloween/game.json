@@ -1,0 +1,12 @@
+{
+  "id": "ball-sort-halloween",
+  "title": "Ball Sort Halloween",
+  "category": "Puzzle",
+  "description": "Spooky Halloween edition of the addictive color-sorting brain teaser.",
+  "controls": "Mouse click / Touch",
+  "iframeUrl": "https://ubg98.github.io/BallSortHalloween/",
+  "accentColor": "#EA580C",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/ball-sort-halloween.png"
+}

@@ -1,0 +1,12 @@
+{
+  "id": "sploop-io",
+  "title": "Sploop.io",
+  "category": "Multiplayer",
+  "description": "Gather resources, build fortresses, craft gear, and survive against rival clans.",
+  "controls": "WASD + Mouse click",
+  "iframeUrl": "https://sploop.io/",
+  "accentColor": "#16A34A",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/sploop-io.png"
+}

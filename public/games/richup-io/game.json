@@ -1,0 +1,12 @@
+{
+  "id": "richup-io",
+  "title": "Richup.io",
+  "category": "Board",
+  "description": "Play fast online property-trading board matches with friends or bots.",
+  "controls": "Mouse click",
+  "iframeUrl": "https://richup.io/",
+  "accentColor": "#22C55E",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/richup-io.png"
+}

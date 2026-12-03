@@ -1,0 +1,12 @@
+{
+  "id": "fancy-pants-3",
+  "title": "Fancy Pants Adventure 3",
+  "category": "Platformer",
+  "description": "Sprint, slide, and kick pirates across hand-drawn ink levels with silky momentum.",
+  "controls": "Arrow keys + S to jump",
+  "iframeUrl": "https://ubg89.github.io/FancyPants3/",
+  "accentColor": "#F97316",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/fancy-pants-3.png"
+}

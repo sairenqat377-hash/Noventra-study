@@ -1,0 +1,12 @@
+{
+  "id": "arras-io",
+  "title": "Arras.io",
+  "category": "Multiplayer",
+  "description": "Fast-paced tank upgrade arena shooter packed with modes and custom builds.",
+  "controls": "WASD + Mouse aim/fire",
+  "iframeUrl": "https://arras.io/",
+  "accentColor": "#0284C7",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/arras-io.png"
+}

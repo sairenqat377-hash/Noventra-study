@@ -1,0 +1,12 @@
+{
+  "id": "pou",
+  "title": "Pou",
+  "category": "Casual",
+  "description": "Feed, clean, dress up, and play mini-games with your classic virtual alien pet.",
+  "controls": "Mouse / Touch",
+  "iframeUrl": "https://ubg98.github.io/Pou/",
+  "accentColor": "#A16207",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/pou.png"
+}

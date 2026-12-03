@@ -1,0 +1,12 @@
+{
+  "id": "basket-random",
+  "title": "Basket Random",
+  "category": "Sports",
+  "description": "Hilarious one-button dunking physics battle playable solo or with a friend.",
+  "controls": "W / Up Arrow to leap and shoot",
+  "iframeUrl": "https://ubg98.github.io/BasketRandom/",
+  "accentColor": "#EA580C",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/basket-random.png"
+}

@@ -1,0 +1,12 @@
+{
+  "id": "eggy-car",
+  "title": "Eggy Car",
+  "category": "Driving",
+  "description": "Drive gently over steep hills without letting the fragile egg bounce off your roof.",
+  "controls": "Left / Right arrows or A / D",
+  "iframeUrl": "https://ubg98.github.io/EggyCar/",
+  "accentColor": "#F59E0B",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/eggy-car.png"
+}

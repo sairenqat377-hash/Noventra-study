@@ -1,0 +1,12 @@
+{
+  "id": "hanger",
+  "title": "Hanger",
+  "category": "Arcade",
+  "description": "Swing through spiky levels like Spiderman using your grappling rope without losing limbs.",
+  "controls": "Spacebar / Click to grapple · Arrows to swing",
+  "iframeUrl": "https://ubg98.github.io/Hanger/",
+  "accentColor": "#F97316",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/hanger.png"
+}

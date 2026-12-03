@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Noventra Flashcards Studio</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+        background: #0d0817;
+        color: #f5f3ff;
+        min-height: 100vh;
+        padding: 20px;
+      }
+      .shell { max-width: 920px; margin: 0 auto; display: grid; gap: 16px; }
+      header {
+        display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
+        background: #171026; border: 1px solid #35215c; border-radius: 14px; padding: 14px 16px;
+      }
+      h1 { font-size: 18px; font-weight: 700; }
+      .decks { display: flex; gap: 8px; flex-wrap: wrap; }
+      .pill {
+        background: #211538; border: 1px solid #3c2866; color: #ddd6fe;
+        border-radius: 999px; padding: 6px 13px; font-size: 12px; font-weight: 600; cursor: pointer;
+      }
+      .pill.active { background: #7c3aed; border-color: #a855f7; color: #fff; }
+      .card-stage {
+        background: #160e26; border: 1px solid #3b2663; border-radius: 16px;
+        min-height: 250px; padding: 28px; display: grid; place-items: center; text-align: center;
+        cursor: pointer; transition: border-color 150ms ease;
+      }
+      .card-stage:hover { border-color: #a855f7; }
+      .side-label { font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: #a78bfa; margin-bottom: 10px; }
+      .card-text { font-size: 22px; font-weight: 600; line-height: 1.45; max-width: 680px; }
+      .controls { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+      .btn {
+        background: #7c3aed; color: #fff; border: none; border-radius: 10px;
+        padding: 9px 14px; font-size: 12px; font-weight: 700; cursor: pointer;
+      }
+      .btn.secondary { background: #23163d; border: 1px solid #3c2866; color: #e9d5ff; }
+      .creator {
+        background: #140d22; border: 1px solid #35215c; border-radius: 14px; padding: 16px;
+        display: grid; gap: 10px;
+      }
+      .row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; }
+      @media (max-width: 700px) { .row { grid-template-columns: 1fr; } }
+      input {
+        background: #090512; border: 1px solid #3c2866; color: #f5f3ff;
+        border-radius: 10px; padding: 9px 12px; font-size: 13px; outline: none;
+      }
+      input:focus { border-color: #a855f7; }
+    </style>
+  </head>
+  <body>
+    <main class="shell">
+      <header>
+        <div>
+          <h1>Flashcards &amp; Study Studio</h1>
+          <p style="font-size:12px;color:#c4b5fd;">Click the card or press Space to flip · Create custom study cards saved locally</p>
+        </div>
+        <div id="decks" class="decks"></div>
+      </header>
+
+      <section id="stage" class="card-stage" tabindex="0">
+        <div>
+          <div id="side-label" class="side-label">Question</div>
+          <div id="card-text" class="card-text"></div>
+        </div>
+      </section>
+
+      <div class="controls">
+        <div style="display:flex;gap:8px;">
+          <button id="prev" class="btn secondary" type="button">Previous</button>
+          <button id="flip" class="btn" type="button">Flip Card</button>
+          <button id="next" class="btn secondary" type="button">Next</button>
+        </div>
+        <span id="counter" style="font-size:13px;color:#c4b5fd;"></span>
+      </div>
+
+      <form id="add-form" class="creator">
+        <strong style="font-size:13px;">Add Card to Current Deck</strong>
+        <div class="row">
+          <input id="q-in" type="text" placeholder="Front (Question / Term)" required />
+          <input id="a-in" type="text" placeholder="Back (Answer / Definition)" required />
+          <button class="btn" type="submit">Add Card</button>
+        </div>
+      </form>
+    </main>
+
+    <script>
+      const DEFAULT_DECKS = {
+        'Computer Science': [
+          { q: 'What is the average time complexity of Binary Search?', a: 'O(log n) on a sorted array.' },
+          { q: 'Difference between Stack and Queue?', a: 'Stack is LIFO (Last In, First Out); Queue is FIFO (First In, First Out).' },
+          { q: 'What does HTTP status code 200 mean?', a: 'OK — the request succeeded.' },
+          { q: 'What is CORS?', a: 'Cross-Origin Resource Sharing — browser rules controlling which origins can read server responses.' }
+        ],
+        'Mathematics': [
+          { q: 'Pythagorean Theorem', a: 'a² + b² = c² for right triangles.' },
+          { q: 'Derivative of sin(x)', a: 'cos(x)' },
+          { q: 'Quadratic Formula', a: 'x = (-b ± √(b² - 4ac)) / 2a' },
+          { q: 'Sum of interior angles of a triangle', a: '180 degrees (π radians).' }
+        ],
+        'Biology & Chemistry': [
+          { q: 'Powerhouse organelle of a eukaryotic cell?', a: 'Mitochondria (produces ATP via cellular respiration).' },
+          { q: 'pH value of pure neutral water at 25°C', a: 'pH 7' },
+          { q: 'Chemical symbol for Sodium', a: 'Na (from Latin natrium).' }
+        ]
+      };
+
+      const STORE_KEY = 'noventra_flashcards_decks_v1';
+      let decks = DEFAULT_DECKS;
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+        if (saved && typeof saved === 'object') decks = saved;
+      } catch {
+        decks = DEFAULT_DECKS;
+      }
+
+      const deckNames = Object.keys(decks);
+      let activeDeck = deckNames[0];
+      let idx = 0;
+      let flipped = false;
+
+      const decksEl = document.getElementById('decks');
+      const stageEl = document.getElementById('stage');
+      const sideLabel = document.getElementById('side-label');
+      const cardText = document.getElementById('card-text');
+      const counterEl = document.getElementById('counter');
+      const prevBtn = document.getElementById('prev');
+      const nextBtn = document.getElementById('next');
+      const flipBtn = document.getElementById('flip');
+      const addForm = document.getElementById('add-form');
+      const qIn = document.getElementById('q-in');
+      const aIn = document.getElementById('a-in');
+
+      function renderDecks() {
+        decksEl.replaceChildren();
+        Object.keys(decks).forEach((name) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'pill' + (name === activeDeck ? ' active' : '');
+          b.textContent = name;
+          b.addEventListener('click', () => {
+            activeDeck = name;
+            idx = 0;
+            flipped = false;
+            renderDecks();
+            renderCard();
+          });
+          decksEl.appendChild(b);
+        });
+      }
+
+      function renderCard() {
+        const cards = decks[activeDeck] || [];
+        if (!cards.length) {
+          sideLabel.textContent = 'Empty Deck';
+          cardText.textContent = 'Add a card below to get started.';
+          counterEl.textContent = '0 / 0';
+          return;
+        }
+        const card = cards[idx % cards.length];
+        sideLabel.textContent = flipped ? 'Answer' : 'Question';
+        cardText.textContent = flipped ? card.a : card.q;
+        counterEl.textContent = (idx + 1) + ' / ' + cards.length;
+      }
+
+      function flip() {
+        flipped = !flipped;
+        renderCard();
+      }
+
+      stageEl.addEventListener('click', flip);
+      flipBtn.addEventListener('click', flip);
+      prevBtn.addEventListener('click', () => {
+        const cards = decks[activeDeck] || [];
+        if (!cards.length) return;
+        idx = (idx - 1 + cards.length) % cards.length;
+        flipped = false;
+        renderCard();
+      });
+      nextBtn.addEventListener('click', () => {
+        const cards = decks[activeDeck] || [];
+        if (!cards.length) return;
+        idx = (idx + 1) % cards.length;
+        flipped = false;
+        renderCard();
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+        if (e.code === 'Space') { e.preventDefault(); flip(); }
+      });
+
+      addForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const q = qIn.value.trim();
+        const a = aIn.value.trim();
+        if (!q || !a) return;
+        decks[activeDeck].push({ q, a });
+        localStorage.setItem(STORE_KEY, JSON.stringify(decks));
+        qIn.value = '';
+        aIn.value = '';
+        idx = decks[activeDeck].length - 1;
+        flipped = false;
+        renderCard();
+      });
+
+      renderDecks();
+      renderCard();
+    </script>
+  </body>
+</html>

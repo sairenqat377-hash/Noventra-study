@@ -1,0 +1,12 @@
+{
+  "id": "wings-io",
+  "title": "Wings.io",
+  "category": "Multiplayer",
+  "description": "Pilot a fighter jet in non-stop multiplayer dogfights across the sky.",
+  "controls": "Mouse steer + Click / Space to fire",
+  "iframeUrl": "https://wings.io/",
+  "accentColor": "#3B82F6",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/wings-io.png"
+}

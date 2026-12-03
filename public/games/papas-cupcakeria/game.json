@@ -1,0 +1,12 @@
+{
+  "id": "papas-cupcakeria",
+  "title": "Papa's Cupcakeria",
+  "category": "Simulation",
+  "description": "Bake, frost, and decorate colorful cupcakes while managing busy kitchen tickets.",
+  "controls": "Mouse drag and click",
+  "iframeUrl": "https://ubg89.github.io/PapasCupcakeria/",
+  "accentColor": "#EC4899",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/papas-cupcakeria.png"
+}

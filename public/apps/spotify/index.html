@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Noventra Spotify Player</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+        background: #0d0817;
+        color: #f5f3ff;
+        min-height: 100vh;
+        padding: 18px;
+      }
+      .shell { max-width: 1040px; margin: 0 auto; display: grid; gap: 16px; }
+      .topbar {
+        display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+        background: #171026; border: 1px solid #35215c; border-radius: 14px; padding: 12px 16px;
+      }
+      .brand { display: flex; align-items: center; gap: 10px; }
+      .badge {
+        width: 34px; height: 34px; border-radius: 50%; background: #1db954;
+        display: grid; place-items: center; font-weight: 800; color: #08150c; font-size: 14px;
+      }
+      .brand h1 { font-size: 16px; font-weight: 700; }
+      .brand p { font-size: 12px; color: #c4b5fd; }
+      .form { display: flex; flex: 1; min-width: 240px; max-width: 560px; gap: 8px; }
+      input {
+        flex: 1; background: #0a0514; border: 1px solid #3c2866; color: #f5f3ff;
+        border-radius: 10px; padding: 9px 12px; font-size: 13px; outline: none;
+      }
+      input:focus { border-color: #1db954; }
+      .btn {
+        background: #1db954; color: #05140b; border: none; border-radius: 10px;
+        padding: 9px 14px; font-size: 12px; font-weight: 700; cursor: pointer; text-decoration: none;
+        display: inline-flex; align-items: center; white-space: nowrap;
+      }
+      .btn.secondary { background: #23163d; border: 1px solid #3c2866; color: #e9d5ff; }
+      .grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; }
+      @media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
+      .embed-card {
+        background: #140d22; border: 1px solid #35215c; border-radius: 14px; padding: 14px;
+        display: grid; gap: 12px;
+      }
+      .embed-card iframe { width: 100%; height: 420px; border: 0; border-radius: 12px; background: #0a0514; }
+      .playlists { display: grid; gap: 10px; align-content: start; }
+      .card {
+        background: #19102b; border: 1px solid #342159; border-radius: 12px; padding: 13px 15px;
+        text-align: left; color: inherit; cursor: pointer; display: flex; justify-content: space-between; align-items: center;
+      }
+      .card:hover, .card.active { border-color: #1db954; background: #22163b; }
+      .card h3 { font-size: 14px; font-weight: 700; }
+      .card p { font-size: 12px; color: #c4b5fd; margin-top: 2px; }
+      .tag { font-size: 11px; color: #86efac; background: #0f291a; border-radius: 999px; padding: 4px 10px; }
+      .error { font-size: 12px; color: #fca5a5; display: none; }
+      .error.show { display: block; }
+    </style>
+  </head>
+  <body>
+    <main class="shell">
+      <header class="topbar">
+        <div class="brand">
+          <div class="badge">SP</div>
+          <div>
+            <h1>Spotify Web Embed Player</h1>
+            <p>Stream curated playlists or paste any Spotify track, album, or playlist link</p>
+          </div>
+        </div>
+        <form id="sp-form" class="form">
+          <input id="sp-input" type="text" placeholder="Paste open.spotify.com/playlist/... or track link" />
+          <button class="btn" type="submit">Load</button>
+          <a id="ext-link" class="btn secondary" href="https://open.spotify.com/" target="_blank" rel="noopener noreferrer">Open Spotify Web</a>
+        </form>
+      </header>
+      <div id="err-msg" class="error"></div>
+
+      <section class="grid">
+        <div class="embed-card">
+          <iframe
+            id="sp-frame"
+            title="Spotify Embed Player"
+            allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+            loading="lazy"
+          ></iframe>
+        </div>
+
+        <aside id="playlist-grid" class="playlists"></aside>
+      </section>
+    </main>
+
+    <script>
+      const PLAYLISTS = [
+        { type: 'playlist', id: '37i9dQZF1DWWQRwui0ExPn', title: 'lofi beats', desc: 'Chill study, focus, and coding instrumentals', tag: 'Study' },
+        { type: 'playlist', id: '37i9dQZF1DXcBWIGoYBM5M', title: "Today's Top Hits", desc: 'Biggest trending pop and global hits', tag: 'Popular' },
+        { type: 'playlist', id: '37i9dQZF1DX0XUsuxWHRQd', title: 'RapCaviar', desc: 'Top hip-hop and rap releases', tag: 'Hip-Hop' },
+        { type: 'playlist', id: '37i9dQZF1DWTyiBJ6yEqeu', title: 'Top Gaming Tracks', desc: 'High-energy gaming and esports soundtrack', tag: 'Gaming' }
+      ];
+
+      let current = PLAYLISTS[0];
+      const spFrame = document.getElementById('sp-frame');
+      const gridEl = document.getElementById('playlist-grid');
+      const spForm = document.getElementById('sp-form');
+      const spInput = document.getElementById('sp-input');
+      const extLink = document.getElementById('ext-link');
+      const errMsg = document.getElementById('err-msg');
+
+      function parseSpotify(raw) {
+        try {
+          const url = new URL((raw || '').trim());
+          if (!url.hostname.endsWith('spotify.com')) return null;
+          const parts = url.pathname.split('/').filter(Boolean);
+          const validTypes = ['track', 'album', 'playlist', 'artist', 'episode', 'show'];
+          const typeIdx = parts.findIndex((p) => validTypes.includes(p));
+          if (typeIdx < 0 || !parts[typeIdx + 1]) return null;
+          const type = parts[typeIdx];
+          const id = parts[typeIdx + 1];
+          if (!/^[a-zA-Z0-9]{10,32}$/.test(id)) return null;
+          return { type, id };
+        } catch {
+          return null;
+        }
+      }
+
+      function loadItem(item) {
+        current = item;
+        errMsg.classList.remove('show');
+        const safeType = encodeURIComponent(item.type);
+        const safeId = encodeURIComponent(item.id);
+        spFrame.src = 'https://open.spotify.com/embed/' + safeType + '/' + safeId + '?utm_source=generator&theme=0';
+        extLink.href = 'https://open.spotify.com/' + safeType + '/' + safeId;
+        renderList();
+      }
+
+      function renderList() {
+        gridEl.replaceChildren();
+        PLAYLISTS.forEach((p) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'card' + (current.id === p.id ? ' active' : '');
+          const left = document.createElement('div');
+          const h3 = document.createElement('h3');
+          h3.textContent = p.title;
+          const desc = document.createElement('p');
+          desc.textContent = p.desc;
+          left.appendChild(h3);
+          left.appendChild(desc);
+
+          const tag = document.createElement('span');
+          tag.className = 'tag';
+          tag.textContent = p.tag;
+
+          btn.appendChild(left);
+          btn.appendChild(tag);
+          btn.addEventListener('click', () => loadItem(p));
+          gridEl.appendChild(btn);
+        });
+      }
+
+      spForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const parsed = parseSpotify(spInput.value);
+        if (!parsed) {
+          errMsg.textContent = 'Please paste a valid open.spotify.com track, album, or playlist URL.';
+          errMsg.classList.add('show');
+          return;
+        }
+        spInput.value = '';
+        loadItem({ ...parsed, title: 'Custom Spotify ' + parsed.type, desc: 'Loaded from URL', tag: 'Custom' });
+      });
+
+      loadItem(current);
+    </script>
+  </body>
+</html>

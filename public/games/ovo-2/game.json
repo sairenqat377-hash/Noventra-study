@@ -1,0 +1,12 @@
+{
+  "id": "ovo-2",
+  "title": "OvO 2",
+  "category": "Platformer",
+  "description": "Master wall-jumps, ground pounds, and slides across fast speedrun parkour rooms.",
+  "controls": "Arrow keys + Down to slide/slam",
+  "iframeUrl": "https://ubg98.github.io/OvO2/",
+  "accentColor": "#7C3AED",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/ovo-2.png"
+}

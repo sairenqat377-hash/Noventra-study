@@ -1,0 +1,12 @@
+{
+  "id": "a-dark-room",
+  "title": "A Dark Room",
+  "category": "RPG",
+  "description": "Minimalist atmospheric text survival adventure where a small fire grows into an entire world.",
+  "controls": "Mouse click / Keyboard",
+  "iframeUrl": "https://adarkroom.doublespeakgames.com/",
+  "accentColor": "#1E293B",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/a-dark-room.png"
+}

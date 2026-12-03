@@ -1,0 +1,12 @@
+{
+  "id": "learn-to-fly-2",
+  "title": "Learn to Fly 2",
+  "category": "Arcade",
+  "description": "Launch your penguin off snowy ramps, buy gliders and rockets, and smash icebergs.",
+  "controls": "Left / Right arrows + Spacebar boost",
+  "iframeUrl": "https://ubg89.github.io/LearnToFly2/",
+  "accentColor": "#0EA5E9",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/learn-to-fly-2.png"
+}

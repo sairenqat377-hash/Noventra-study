@@ -8,50 +8,65 @@
       * { box-sizing: border-box; margin: 0; padding: 0; }
       body {
         font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
-        background: #0f0a1a;
+        background: #0d0817;
         color: #f3e8ff;
         min-height: 100vh;
-        padding: 20px;
+        padding: 18px;
       }
-      .wrap { max-width: 960px; margin: 0 auto; display: grid; gap: 18px; }
-      header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
-      h1 { font-size: 20px; font-weight: 700; }
-      .sub { font-size: 13px; color: #c4b5fd; }
-      .filters { display: flex; gap: 8px; flex-wrap: wrap; }
+      .wrap { max-width: 1160px; margin: 0 auto; display: grid; gap: 16px; }
+      header {
+        display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
+        background: #171026; border: 1px solid #35215c; border-radius: 14px; padding: 14px 16px;
+      }
+      h1 { font-size: 19px; font-weight: 700; }
+      .sub { font-size: 12px; color: #c4b5fd; margin-top: 2px; }
+      .controls-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+      input[type="search"] {
+        background: #090512; border: 1px solid #3b2663; color: #f5f3ff;
+        border-radius: 10px; padding: 7px 12px; font-size: 13px; width: 220px; outline: none;
+      }
+      input[type="search"]:focus { border-color: #a855f7; }
+      .filters { display: flex; gap: 7px; flex-wrap: wrap; }
       .tab {
         background: #1d1430; color: #ddd6fe; border: 1px solid #3b2663;
-        border-radius: 999px; padding: 6px 14px; font-size: 12px; font-weight: 600; cursor: pointer;
+        border-radius: 999px; padding: 6px 13px; font-size: 12px; font-weight: 600; cursor: pointer;
       }
       .tab.active { background: #7c3aed; border-color: #8b5cf6; color: #fff; }
       .theater {
-        background: #160f26; border: 1px solid #3b2663; border-radius: 14px; overflow: hidden;
-        display: grid; grid-template-columns: 1.5fr 1fr;
+        background: #140d22; border: 1px solid #3b2663; border-radius: 16px; overflow: hidden;
+        display: grid; grid-template-columns: 1.65fr 1fr;
       }
-      @media (max-width: 720px) { .theater { grid-template-columns: 1fr; } }
-      .screen {
-        position: relative; background: #07040d; min-height: 280px;
-        display: flex; flex-direction: column; align-items: center; justify-content: center;
+      @media (max-width: 840px) { .theater { grid-template-columns: 1fr; } }
+      .screen { position: relative; background: #000; width: 100%; padding-top: 56.25%; }
+      .screen iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+      .details { padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+      .badge {
+        display: inline-block; align-self: flex-start;
+        background: #2b184f; border: 1px solid #4c2d85; color: #ddd6fe;
+        border-radius: 999px; padding: 3px 10px; font-size: 11px; font-weight: 600;
       }
-      canvas { width: 100%; height: 280px; display: block; }
-      .controls {
-        width: 100%; display: flex; align-items: center; justify-content: space-between;
-        padding: 10px 14px; background: #120b20; border-top: 1px solid #2e1d4d; font-size: 12px;
-      }
-      .btn {
-        background: #7c3aed; color: #fff; border: none; border-radius: 999px;
-        padding: 6px 14px; font-size: 12px; font-weight: 600; cursor: pointer;
-      }
-      .details { padding: 18px; display: flex; flex-direction: column; gap: 10px; }
+      .details h2 { font-size: 20px; font-weight: 700; }
       .meta { font-size: 12px; color: #a78bfa; }
-      .synopsis { font-size: 13px; line-height: 1.55; color: #e9d5ff; }
-      .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
-      .card {
-        background: #1a112d; border: 1px solid #342159; border-radius: 12px; padding: 14px;
-        cursor: pointer; text-align: left; color: inherit; transition: border-color 140ms ease;
+      .synopsis { font-size: 13px; line-height: 1.6; color: #e9d5ff; }
+      .actions { margin-top: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+      .btn {
+        background: #7c3aed; color: #fff; border: none; border-radius: 10px;
+        padding: 8px 14px; font-size: 12px; font-weight: 600; cursor: pointer; text-decoration: none;
+        display: inline-flex; align-items: center;
       }
-      .card:hover, .card.selected { border-color: #a855f7; background: #23163d; }
-      .card h3 { font-size: 14px; margin-bottom: 4px; }
+      .btn.secondary { background: #23163d; border: 1px solid #3c2866; color: #e9d5ff; }
+      .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+      .card {
+        background: #19102b; border: 1px solid #342159; border-radius: 12px; overflow: hidden;
+        cursor: pointer; text-align: left; color: inherit; display: grid;
+        transition: border-color 140ms ease, transform 140ms ease;
+      }
+      .card:hover, .card.selected { border-color: #a855f7; background: #24173e; transform: translateY(-1px); }
+      .card img { width: 100%; height: 126px; object-fit: cover; background: #090512; display: block; }
+      .card-body { padding: 12px; display: grid; gap: 5px; }
+      .card h3 { font-size: 14px; font-weight: 700; line-height: 1.3; }
       .card p { font-size: 12px; color: #c4b5fd; }
+      .card .source { font-size: 11px; color: #a78bfa; }
     </style>
   </head>
   <body>
@@ -59,25 +74,32 @@
       <header>
         <div>
           <h1>Noventra Cinema Vault</h1>
-          <p class="sub">Classic public-domain reels &amp; open animated cinema previews</p>
+          <p class="sub">Modern 2006–2022 free streaming movies &amp; animated features on Archive.org</p>
         </div>
-        <div class="filters" id="filters"></div>
+        <div class="controls-row">
+          <input id="search-box" type="search" placeholder="Search free movies..." />
+        </div>
       </header>
+
+      <div class="filters" id="filters"></div>
 
       <section class="theater">
         <div class="screen">
-          <canvas id="reel" width="600" height="320"></canvas>
-          <div class="controls">
-            <span id="reel-status">Playing Preview Reel</span>
-            <button id="play-toggle" class="btn" type="button">Pause Reel</button>
-          </div>
+          <iframe
+            id="movie-frame"
+            title="Movie Theater Player"
+            allow="autoplay; fullscreen; picture-in-picture"
+            allowfullscreen
+          ></iframe>
         </div>
         <div class="details">
+          <span id="film-source" class="badge">Free Stream</span>
           <h2 id="film-title">Big Buck Bunny</h2>
           <div id="film-meta" class="meta">Animation · 2008 · 10 min</div>
           <p id="film-desc" class="synopsis"></p>
-          <div style="margin-top:auto;">
+          <div class="actions">
             <button id="watchlist-btn" class="btn" type="button">Save to Watchlist</button>
+            <a id="source-link" class="btn secondary" href="https://archive.org" target="_blank" rel="noopener noreferrer">Open Source</a>
           </div>
         </div>
       </section>
@@ -87,126 +109,358 @@
 
     <script>
       const FILMS = [
-        { id: 'bbb', title: 'Big Buck Bunny', genre: 'Animation', year: '2008', length: '10 min', color: '#8B5CF6', desc: 'A gentle giant rabbit outwits three mischievous forest rodents in Blender Institute’s landmark open-source animated short.' },
-        { id: 'sintel', title: 'Sintel', genre: 'Fantasy', year: '2010', length: '15 min', color: '#C026D3', desc: 'A young wanderer embarks on a perilous quest across frozen peaks in search of a baby dragon she befriended.' },
-        { id: 'metropolis', title: 'Metropolis (1927)', genre: 'Sci-Fi', year: '1927', length: '148 min', color: '#6366F1', desc: 'Fritz Lang’s monumental silent sci-fi vision of a futuristic city divided between towering spires and subterranean machines.' },
-        { id: 'tears', title: 'Tears of Steel', genre: 'Sci-Fi', year: '2012', length: '12 min', color: '#9333EA', desc: 'In a futuristic Amsterdam, a team of warriors and scientists attempt to save the world from automated machines.' },
-        { id: 'night', title: 'Night of the Living Dead', genre: 'Classic', year: '1968', length: '96 min', color: '#7E22CE', desc: 'Strangers trapped in a rural farmhouse fight to survive through the night in George Romero’s landmark classic.' },
-        { id: 'kid', title: 'The Kid', genre: 'Classic', year: '1921', length: '68 min', color: '#A855F7', desc: 'Charlie Chaplin’s Tramp raises an abandoned child in this timeless silent comedy-drama.' }
+        {
+          id: 'big-buck-bunny',
+          title: 'Big Buck Bunny',
+          genre: 'Animation',
+          year: '2008',
+          length: '10 min',
+          source: 'Internet Archive',
+          posterUrl: '../../logos/movie-big-buck-bunny.jpg',
+          embedUrl: 'https://archive.org/embed/BigBuckBunny_124',
+          externalUrl: 'https://archive.org/details/BigBuckBunny_124',
+          desc: 'A giant gentle rabbit outwits three mischievous forest rodents in Blender Foundation’s landmark open animated film.'
+        },
+        {
+          id: 'elephants-dream',
+          title: 'Elephants Dream',
+          genre: 'Sci-Fi',
+          year: '2006',
+          length: '11 min',
+          source: 'Internet Archive',
+          posterUrl: '../../logos/movie-elephants-dream.jpg',
+          embedUrl: 'https://archive.org/embed/ElephantsDream',
+          externalUrl: 'https://archive.org/details/ElephantsDream',
+          desc: 'Two explorers journey through a vast surreal mechanical universe in the world’s first open animated movie.'
+        },
+        {
+          id: 'sintel',
+          title: 'Sintel',
+          genre: 'Animation',
+          year: '2010',
+          length: '15 min',
+          source: 'Internet Archive',
+          posterUrl: '../../logos/movie-sintel.jpg',
+          embedUrl: 'https://archive.org/embed/Sintel',
+          externalUrl: 'https://archive.org/details/Sintel',
+          desc: 'A young warrior searches across frozen peaks for a baby dragon she once rescued.'
+        },
+        {
+          id: 'tears-of-steel',
+          title: 'Tears of Steel',
+          genre: 'Sci-Fi',
+          year: '2012',
+          length: '12 min',
+          source: 'Internet Archive',
+          posterUrl: '../../logos/movie-tears-of-steel.jpg',
+          embedUrl: 'https://archive.org/embed/Tears-of-Steel',
+          externalUrl: 'https://archive.org/details/Tears-of-Steel',
+          desc: 'In a futuristic Amsterdam, warriors and scientists battle automated machines to save humanity.'
+        },
+        {
+          id: 'cosmos-laundromat',
+          title: 'Cosmos Laundromat',
+          genre: 'Sci-Fi',
+          year: '2015',
+          length: '12 min',
+          source: 'Internet Archive',
+          posterUrl: '../../logos/movie-cosmos-laundromat.jpg',
+          embedUrl: 'https://archive.org/embed/CosmosLaundromatFirstCycle',
+          externalUrl: 'https://archive.org/details/CosmosLaundromatFirstCycle',
+          desc: 'On a desolate island, an eccentric stranger offers a sheep named Franck a chance at endless new lives.'
+        },
+        {
+          id: 'agent-327',
+          title: 'Agent 327: Operation Barbershop',
+          genre: 'Action & Adventure',
+          year: '2017',
+          length: '4 min',
+          source: 'Internet Archive',
+          posterUrl: '../../logos/movie-agent-327.jpg',
+          embedUrl: 'https://archive.org/embed/agent327operationbarbershop',
+          externalUrl: 'https://archive.org/details/agent327operationbarbershop',
+          desc: 'Dutch secret agent Hendrik IJzerbroot walks into a barbershop hiding a dangerous espionage trap.'
+        },
+        {
+          id: 'hero',
+          title: 'Hero',
+          genre: 'Action & Adventure',
+          year: '2018',
+          length: '4 min',
+          source: 'Internet Archive',
+          posterUrl: '../../logos/movie-hero.jpg',
+          embedUrl: 'https://archive.org/embed/hero_20260106',
+          externalUrl: 'https://archive.org/details/hero_20260106',
+          desc: 'A stylized open-source animated adventure blending crisp 2D/3D action inside Grease Pencil.'
+        },
+        {
+          id: 'spring',
+          title: 'Spring',
+          genre: 'Animation',
+          year: '2019',
+          length: '8 min',
+          source: 'Internet Archive',
+          posterUrl: '../../logos/movie-spring.jpg',
+          embedUrl: 'https://archive.org/embed/spring_blenderopenmovie',
+          externalUrl: 'https://archive.org/details/spring_blenderopenmovie',
+          desc: 'A shepherd girl and her loyal dog confront ancient spirits to awaken the change of seasons.'
+        },
+        {
+          id: 'coffee-run',
+          title: 'Coffee Run',
+          genre: 'Drama',
+          year: '2020',
+          length: '3 min',
+          source: 'Internet Archive',
+          posterUrl: '../../logos/movie-coffee-run.jpg',
+          embedUrl: 'https://archive.org/embed/coffee-run',
+          externalUrl: 'https://archive.org/details/coffee-run',
+          desc: 'Fueled by caffeine, a runner sprints through a city alive with memories and rhythm.'
+        },
+        {
+          id: 'sprite-fright',
+          title: 'Sprite Fright',
+          genre: 'Horror-Comedy',
+          year: '2021',
+          length: '10 min',
+          source: 'Internet Archive',
+          posterUrl: '../../logos/movie-sprite-fright.jpg',
+          embedUrl: 'https://archive.org/embed/sprite-fright',
+          externalUrl: 'https://archive.org/details/sprite-fright',
+          desc: 'Eighties teens trekking through British woods run into wild mischief from fairy sprites.'
+        },
+        {
+          id: 'charge',
+          title: 'CHARGE',
+          genre: 'Sci-Fi',
+          year: '2022',
+          length: '4 min',
+          source: 'Internet Archive',
+          posterUrl: '../../logos/movie-charge.jpg',
+          embedUrl: 'https://archive.org/embed/charge-blender-open-movie-1608p',
+          externalUrl: 'https://archive.org/details/charge-blender-open-movie-1608p',
+          desc: 'An outnumbered scavenger infiltrates a guarded cyberpunk energy reactor in photoreal action.'
+        },
+        {
+          id: 'caminandes-1',
+          title: 'Caminandes: Llama Drama',
+          genre: 'Comedy',
+          year: '2013',
+          length: '2 min',
+          source: 'Internet Archive',
+          posterUrl: '../../logos/movie-caminandes-1.jpg',
+          embedUrl: 'https://archive.org/embed/Caminandes1LlamaDrama',
+          externalUrl: 'https://archive.org/details/Caminandes1LlamaDrama',
+          desc: 'Koro the llama tries to cross a desert highway in Patagonia with hilarious cartoon mishaps.'
+        },
+        {
+          id: 'caminandes-2',
+          title: 'Caminandes 2: Gran Dillama',
+          genre: 'Comedy',
+          year: '2013',
+          length: '3 min',
+          source: 'Internet Archive',
+          posterUrl: '../../logos/movie-caminandes-2.jpg',
+          embedUrl: 'https://archive.org/embed/Caminandes2GranDillama',
+          externalUrl: 'https://archive.org/details/Caminandes2GranDillama',
+          desc: 'Koro spots delicious fruit across a fence and learns creative lessons about static electricity.'
+        },
+        {
+          id: 'caminandes-3',
+          title: 'Caminandes 3: Llamigos',
+          genre: 'Comedy',
+          year: '2016',
+          length: '3 min',
+          source: 'Internet Archive',
+          posterUrl: '../../logos/movie-caminandes-3.jpg',
+          embedUrl: 'https://archive.org/embed/CaminandesLlamigos',
+          externalUrl: 'https://archive.org/details/CaminandesLlamigos',
+          desc: 'Winter arrives in Patagonia as Koro competes with a clever penguin over delicious berries.'
+        },
+        {
+          id: 'glass-half',
+          title: 'Glass Half',
+          genre: 'Comedy',
+          year: '2015',
+          length: '3 min',
+          source: 'Internet Archive',
+          posterUrl: '../../logos/movie-glass-half.jpg',
+          embedUrl: 'https://archive.org/embed/GlassHalf1080p',
+          externalUrl: 'https://archive.org/details/GlassHalf1080p',
+          desc: 'Two passionate art critics clash hilariously inside a contemporary gallery.'
+        },
+        {
+          id: 'sita-sings-blues',
+          title: 'Sita Sings the Blues',
+          genre: 'Animation',
+          year: '2008',
+          length: '82 min',
+          source: 'Internet Archive',
+          posterUrl: '../../logos/movie-sita-sings-blues.jpg',
+          embedUrl: 'https://archive.org/embed/Sita_Sings_the_Blues',
+          externalUrl: 'https://archive.org/details/Sita_Sings_the_Blues',
+          desc: 'Acclaimed full-length animated musical feature blending classic jazz with vivid storytelling.'
+        },
+        {
+          id: 'internets-own-boy',
+          title: "The Internet's Own Boy",
+          genre: 'Documentary',
+          year: '2014',
+          length: '105 min',
+          source: 'Internet Archive',
+          posterUrl: '../../logos/movie-internets-own-boy.jpg',
+          embedUrl: 'https://archive.org/embed/TheInternetsOwnBoyTheStoryOfAaronSwartz',
+          externalUrl: 'https://archive.org/details/TheInternetsOwnBoyTheStoryOfAaronSwartz',
+          desc: 'Feature documentary tracing the life and legacy of programmer and internet pioneer Aaron Swartz.'
+        },
+        {
+          id: 'tex-montana',
+          title: 'Tex Montana Will Survive!',
+          genre: 'Comedy',
+          year: '2016',
+          length: '73 min',
+          source: 'Internet Archive',
+          posterUrl: '../../logos/movie-tex-montana.jpg',
+          embedUrl: 'https://archive.org/embed/texmontana',
+          externalUrl: 'https://archive.org/details/texmontana',
+          desc: 'Full-length mockumentary comedy about a survival show host stranded in the wilderness.'
+        },
+        {
+          id: 'snowblind-2010',
+          title: 'Snowblind',
+          genre: 'Action & Adventure',
+          year: '2010',
+          length: '96 min',
+          source: 'Internet Archive',
+          posterUrl: '../../logos/movie-snowblind.jpg',
+          embedUrl: 'https://archive.org/embed/Snowblind-film__2010',
+          externalUrl: 'https://archive.org/details/Snowblind-film__2010',
+          desc: 'Feature-length indie post-apocalyptic western shot across snowy Austrian peaks.'
+        }
       ];
 
       let selected = FILMS[0];
       let genre = 'All';
-      let playing = true;
-      let t = 0;
-      let saved = JSON.parse(localStorage.getItem('noventra_cinema_saved') || '[]');
+      let query = '';
+      let saved = [];
+      try {
+        const raw = JSON.parse(localStorage.getItem('noventra_cinema_saved') || '[]');
+        if (Array.isArray(raw)) saved = raw.filter((id) => typeof id === 'string');
+      } catch {
+        saved = [];
+      }
 
       const filtersEl = document.getElementById('filters');
       const gridEl = document.getElementById('film-grid');
+      const frameEl = document.getElementById('movie-frame');
       const titleEl = document.getElementById('film-title');
       const metaEl = document.getElementById('film-meta');
       const descEl = document.getElementById('film-desc');
+      const sourceBadge = document.getElementById('film-source');
+      const sourceLink = document.getElementById('source-link');
       const watchBtn = document.getElementById('watchlist-btn');
-      const playToggle = document.getElementById('play-toggle');
-      const reelStatus = document.getElementById('reel-status');
-      const canvas = document.getElementById('reel');
-      const ctx = canvas.getContext('2d');
+      const searchBox = document.getElementById('search-box');
 
-      const genres = ['All', 'Animation', 'Sci-Fi', 'Fantasy', 'Classic'];
+      const genres = ['All', 'Animation', 'Sci-Fi', 'Action & Adventure', 'Comedy', 'Horror-Comedy', 'Documentary', 'Drama', 'Watchlist'];
 
       function renderFilters() {
-        filtersEl.innerHTML = '';
+        filtersEl.replaceChildren();
         genres.forEach((g) => {
-          const b = document.createElement('button');
-          b.className = 'tab' + (genre === g ? ' active' : '');
-          b.textContent = g;
-          b.onclick = () => { genre = g; renderFilters(); renderGrid(); };
-          filtersEl.appendChild(b);
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'tab' + (genre === g ? ' active' : '');
+          btn.textContent = g === 'Watchlist' ? 'Watchlist (' + saved.length + ')' : g;
+          btn.addEventListener('click', () => {
+            genre = g;
+            renderFilters();
+            renderGrid();
+          });
+          filtersEl.appendChild(btn);
         });
       }
 
-      function renderDetails() {
-        titleEl.textContent = selected.title;
-        metaEl.textContent = `${selected.genre} · ${selected.year} · ${selected.length}`;
-        descEl.textContent = selected.desc;
-        const isSaved = saved.includes(selected.id);
-        watchBtn.textContent = isSaved ? 'In Watchlist' : 'Save to Watchlist';
+      function selectFilm(film) {
+        selected = film;
+        frameEl.src = film.embedUrl;
+        titleEl.textContent = film.title;
+        metaEl.textContent = film.genre + ' · ' + film.year + ' · ' + film.length;
+        descEl.textContent = film.desc;
+        sourceBadge.textContent = film.source;
+        sourceLink.href = film.externalUrl;
+        watchBtn.textContent = saved.includes(film.id) ? 'Saved in Watchlist' : 'Save to Watchlist';
+        renderGrid();
       }
 
       function renderGrid() {
-        gridEl.innerHTML = '';
-        FILMS.filter((f) => genre === 'All' || f.genre === genre).forEach((f) => {
-          const btn = document.createElement('button');
-          btn.className = 'card' + (selected.id === f.id ? ' selected' : '');
-          btn.innerHTML = `<h3>${f.title}</h3><p>${f.genre} · ${f.year} · ${f.length}</p>`;
-          btn.onclick = () => { selected = f; renderDetails(); renderGrid(); };
-          gridEl.appendChild(btn);
+        gridEl.replaceChildren();
+        const q = query.trim().toLowerCase();
+        const list = FILMS.filter((f) => {
+          const matchesGenre = genre === 'All'
+            ? true
+            : genre === 'Watchlist'
+              ? saved.includes(f.id)
+              : f.genre === genre;
+          const matchesQuery = !q || f.title.toLowerCase().includes(q) || f.genre.toLowerCase().includes(q);
+          return matchesGenre && matchesQuery;
+        });
+
+        if (list.length === 0) {
+          const p = document.createElement('p');
+          p.style.fontSize = '13px';
+          p.style.color = '#c4b5fd';
+          p.textContent = 'No movies matched this filter.';
+          gridEl.appendChild(p);
+          return;
+        }
+
+        list.forEach((f) => {
+          const card = document.createElement('button');
+          card.type = 'button';
+          card.className = 'card' + (selected.id === f.id ? ' selected' : '');
+
+          const img = document.createElement('img');
+          img.src = f.posterUrl;
+          img.alt = f.title;
+          img.loading = 'lazy';
+
+          const body = document.createElement('div');
+          body.className = 'card-body';
+
+          const h3 = document.createElement('h3');
+          h3.textContent = f.title;
+          const meta = document.createElement('p');
+          meta.textContent = f.genre + ' · ' + f.year + ' · ' + f.length;
+          const src = document.createElement('span');
+          src.className = 'source';
+          src.textContent = f.source;
+
+          body.appendChild(h3);
+          body.appendChild(meta);
+          body.appendChild(src);
+
+          card.appendChild(img);
+          card.appendChild(body);
+          card.addEventListener('click', () => selectFilm(f));
+          gridEl.appendChild(card);
         });
       }
 
-      watchBtn.onclick = () => {
+      watchBtn.addEventListener('click', () => {
         if (saved.includes(selected.id)) saved = saved.filter((id) => id !== selected.id);
         else saved.push(selected.id);
         localStorage.setItem('noventra_cinema_saved', JSON.stringify(saved));
-        renderDetails();
-      };
+        watchBtn.textContent = saved.includes(selected.id) ? 'Saved in Watchlist' : 'Save to Watchlist';
+        renderFilters();
+        if (genre === 'Watchlist') renderGrid();
+      });
 
-      playToggle.onclick = () => {
-        playing = !playing;
-        playToggle.textContent = playing ? 'Pause Reel' : 'Play Reel';
-        reelStatus.textContent = playing ? 'Playing Preview Reel' : 'Paused';
-      };
-
-      function drawReel() {
-        if (playing) t += 0.03;
-        ctx.fillStyle = '#07040d';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-        // Cinema glow
-        const grad = ctx.createRadialGradient(300, 160, 20, 300, 160, 260);
-        grad.addColorStop(0, selected.color + '66');
-        grad.addColorStop(1, '#07040d');
-        ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-        // Animated film waves
-        ctx.strokeStyle = 'rgba(216, 180, 254, 0.35)';
-        ctx.lineWidth = 2;
-        for (let i = 0; i < 4; i++) {
-          ctx.beginPath();
-          for (let x = 0; x <= canvas.width; x += 20) {
-            const y = 160 + Math.sin(x * 0.015 + t + i) * (24 + i * 8);
-            if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-          }
-          ctx.stroke();
-        }
-
-        // Film strip border
-        ctx.fillStyle = '#120b20';
-        ctx.fillRect(0, 0, canvas.width, 26);
-        ctx.fillRect(0, canvas.height - 26, canvas.width, 26);
-        ctx.fillStyle = '#3b2663';
-        const offset = (t * 40) % 40;
-        for (let x = -40; x < canvas.width + 40; x += 40) {
-          ctx.fillRect(x - offset, 7, 18, 12);
-          ctx.fillRect(x - offset, canvas.height - 19, 18, 12);
-        }
-
-        ctx.fillStyle = '#ffffff';
-        ctx.font = '700 24px system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(selected.title, 300, 152);
-        ctx.fillStyle = '#d8b4fe';
-        ctx.font = '500 13px system-ui, sans-serif';
-        ctx.fillText(`${selected.genre} · ${selected.year} · ${selected.length}`, 300, 180);
-
-        requestAnimationFrame(drawReel);
-      }
+      searchBox.addEventListener('input', (e) => {
+        query = e.target.value || '';
+        renderGrid();
+      });
 
       renderFilters();
-      renderDetails();
-      renderGrid();
-      requestAnimationFrame(drawReel);
+      selectFilm(FILMS[0]);
     </script>
   </body>
 </html>

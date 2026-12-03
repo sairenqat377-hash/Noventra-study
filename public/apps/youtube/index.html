@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Noventra YouTube Player</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+        background: #0d0817;
+        color: #f5f3ff;
+        min-height: 100vh;
+        padding: 18px;
+      }
+      .shell { max-width: 1140px; margin: 0 auto; display: grid; gap: 16px; }
+      .topbar {
+        display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+        background: #171026; border: 1px solid #312054; border-radius: 14px; padding: 12px 16px;
+      }
+      .brand { display: flex; align-items: center; gap: 10px; }
+      .dot {
+        width: 34px; height: 34px; border-radius: 10px; background: #dc2626;
+        display: grid; place-items: center; font-weight: 800; color: #fff; font-size: 14px;
+      }
+      .brand h1 { font-size: 16px; font-weight: 700; }
+      .brand p { font-size: 12px; color: #c4b5fd; }
+      .controls { display: flex; flex: 1; min-width: 260px; max-width: 640px; gap: 8px; }
+      input[type="text"] {
+        flex: 1; background: #0b0614; border: 1px solid #3c2866; color: #f5f3ff;
+        border-radius: 10px; padding: 9px 12px; font-size: 13px; outline: none;
+      }
+      input[type="text"]:focus { border-color: #a855f7; }
+      .btn {
+        background: #7c3aed; color: #fff; border: none; border-radius: 10px;
+        padding: 9px 14px; font-size: 12px; font-weight: 600; cursor: pointer; text-decoration: none;
+        display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+      }
+      .btn:hover { background: #6d28d9; }
+      .btn.secondary { background: #24173d; border: 1px solid #3c2866; color: #e9d5ff; }
+      .btn.secondary:hover { background: #2f1e4f; }
+      .main-grid { display: grid; grid-template-columns: 1.65fr 1fr; gap: 16px; }
+      @media (max-width: 860px) { .main-grid { grid-template-columns: 1fr; } }
+      .player-box {
+        background: #140d22; border: 1px solid #312054; border-radius: 14px; overflow: hidden;
+      }
+      .aspect { position: relative; width: 100%; padding-top: 56.25%; background: #000; }
+      .aspect iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+      .now-playing {
+        padding: 14px 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      }
+      .now-playing h2 { font-size: 15px; font-weight: 700; }
+      .now-playing p { font-size: 12px; color: #c4b5fd; margin-top: 2px; }
+      .sidebar {
+        background: #140d22; border: 1px solid #312054; border-radius: 14px; padding: 14px;
+        display: flex; flex-direction: column; gap: 12px; max-height: 620px;
+      }
+      .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+      .tab {
+        background: #1f1435; border: 1px solid #38255e; color: #ddd6fe;
+        border-radius: 999px; padding: 5px 11px; font-size: 11px; font-weight: 600; cursor: pointer;
+      }
+      .tab.active { background: #7c3aed; border-color: #8b5cf6; color: #fff; }
+      .list { overflow-y: auto; display: grid; gap: 8px; padding-right: 4px; }
+      .item {
+        display: grid; grid-template-columns: 96px 1fr; gap: 10px; align-items: center;
+        background: #1b122e; border: 1px solid #2e1d4d; border-radius: 10px; padding: 7px;
+        cursor: pointer; text-align: left; color: inherit;
+      }
+      .item:hover, .item.active { border-color: #a855f7; background: #261942; }
+      .item img {
+        width: 96px; height: 54px; object-fit: cover; border-radius: 6px; background: #090512;
+      }
+      .item h3 { font-size: 12px; font-weight: 600; line-height: 1.3; }
+      .item span { font-size: 11px; color: #a78bfa; display: block; margin-top: 3px; }
+      .status { font-size: 12px; color: #c4b5fd; display: none; padding: 0 2px; }
+      .status.show { display: block; }
+    </style>
+  </head>
+  <body>
+    <main class="shell">
+      <header class="topbar">
+        <div class="brand">
+          <div class="dot">YT</div>
+          <div>
+            <h1>YouTube Studio Player</h1>
+            <p>Search any YouTube video or paste a link — plays directly inside Noventra</p>
+          </div>
+        </div>
+        <form id="url-form" class="controls">
+          <input id="url-input" type="text" placeholder="Search YouTube or paste any YouTube video URL..." />
+          <button class="btn" type="submit">Search / Play</button>
+          <a class="btn secondary" href="https://www.youtube.com/" target="_blank" rel="noopener noreferrer">Open YouTube</a>
+        </form>
+      </header>
+      <div id="status-msg" class="status"></div>
+
+      <section class="main-grid">
+        <div class="player-box">
+          <div class="aspect">
+            <iframe
+              id="yt-frame"
+              title="YouTube video player"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+              referrerpolicy="strict-origin-when-cross-origin"
+              allowfullscreen
+            ></iframe>
+          </div>
+          <div class="now-playing">
+            <div>
+              <h2 id="current-title">Lofi Girl — Synthwave Chill Beats</h2>
+              <p id="current-meta">Music · Lofi Girl</p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button id="save-btn" class="btn secondary" type="button">Save Video</button>
+              <a id="watch-ext" class="btn" href="https://www.youtube.com/watch?v=4xDzrJKXOOY" target="_blank" rel="noopener noreferrer">Watch on YouTube</a>
+            </div>
+          </div>
+        </div>
+
+        <aside class="sidebar">
+          <div id="tabs" class="tabs"></div>
+          <div id="video-list" class="list"></div>
+        </aside>
+      </section>
+    </main>
+
+    <script>
+      const PRESETS = [
+        { id: '4xDzrJKXOOY', title: 'Lofi Girl — Synthwave Chill Beats', cat: 'Music', channel: 'Lofi Girl' },
+        { id: 'Dg0IjOzopYU', title: 'Minecraft Full Soundtrack (C418 Study Mix)', cat: 'Music', channel: 'Study Audio' },
+        { id: 'xoxhDk-hwuo', title: 'Glitter Bomb Trap — Mark Rober', cat: 'Science', channel: 'Mark Rober' },
+        { id: 'GoW8Tf7hTGA', title: 'Star Size Comparison 2 (Scale of Universe)', cat: 'Science', channel: 'Space & Science' },
+        { id: 'HeQX2HjkcNo', title: 'The Math Flaw That Changed Physics', cat: 'Science', channel: 'Veritasium' },
+        { id: 'aircAruvnKk', title: 'But What Is a Neural Network?', cat: 'Science', channel: '3Blue1Brown' },
+        { id: 'aqz-KE-bpKQ', title: 'Big Buck Bunny (4K 60fps Open Film)', cat: 'Gaming', channel: 'Blender Foundation' },
+        { id: 'UXqq0ZvbOnk', title: 'CHARGE — Animated Cyberpunk Short', cat: 'Gaming', channel: 'Blender Studio' }
+      ];
+
+      function resolveApiBase() {
+        try {
+          const qp = new URLSearchParams(window.location.search).get('apiBase') || '';
+          if (qp) {
+            const u = new URL(qp);
+            if (
+              u.origin === window.location.origin ||
+              u.hostname === 'noventra-study.vercel.app' ||
+              u.hostname === 'localhost' ||
+              u.hostname === '127.0.0.1'
+            ) {
+              return u.origin;
+            }
+          }
+        } catch {}
+        if (window.location.hostname.endsWith('github.io')) {
+          return 'https://noventra-study.vercel.app';
+        }
+        return '';
+      }
+
+      const API_BASE = resolveApiBase();
+      const STORAGE_KEY = 'noventra_yt_saved_v1';
+      let savedVideos = [];
+      try {
+        const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+        if (Array.isArray(raw)) {
+          savedVideos = raw.filter((v) => v && /^[a-zA-Z0-9_-]{11}$/.test(String(v.id || '')));
+        }
+      } catch {
+        savedVideos = [];
+      }
+
+      let activeCategory = 'All';
+      let searchResults = [];
+      let currentVideo = PRESETS[0];
+
+      const ytFrame = document.getElementById('yt-frame');
+      const currentTitle = document.getElementById('current-title');
+      const currentMeta = document.getElementById('current-meta');
+      const watchExt = document.getElementById('watch-ext');
+      const saveBtn = document.getElementById('save-btn');
+      const tabsEl = document.getElementById('tabs');
+      const listEl = document.getElementById('video-list');
+      const urlForm = document.getElementById('url-form');
+      const urlInput = document.getElementById('url-input');
+      const statusMsg = document.getElementById('status-msg');
+
+      function showStatus(msg) {
+        statusMsg.textContent = msg;
+        statusMsg.classList.toggle('show', Boolean(msg));
+      }
+
+      function extractVideoId(input) {
+        const trimmed = (input || '').trim();
+        if (/^[a-zA-Z0-9_-]{11}$/.test(trimmed)) return trimmed;
+        try {
+          const url = new URL(trimmed.startsWith('http') ? trimmed : 'https://' + trimmed);
+          if (url.hostname.includes('youtu.be')) {
+            const seg = url.pathname.split('/').filter(Boolean)[0] || '';
+            if (/^[a-zA-Z0-9_-]{11}$/.test(seg)) return seg;
+          }
+          if (url.hostname.includes('youtube.com') || url.hostname.includes('youtube-nocookie.com')) {
+            const v = url.searchParams.get('v') || '';
+            if (/^[a-zA-Z0-9_-]{11}$/.test(v)) return v;
+            const parts = url.pathname.split('/').filter(Boolean);
+            const idx = parts.findIndex((p) => p === 'embed' || p === 'shorts' || p === 'live');
+            if (idx >= 0 && parts[idx + 1] && /^[a-zA-Z0-9_-]{11}$/.test(parts[idx + 1])) {
+              return parts[idx + 1];
+            }
+          }
+        } catch {
+          return null;
+        }
+        return null;
+      }
+
+      function playVideo(video) {
+        if (!/^[a-zA-Z0-9_-]{11}$/.test(video.id)) return;
+        currentVideo = video;
+        ytFrame.src = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(video.id) + '?autoplay=1&rel=0';
+        currentTitle.textContent = video.title;
+        currentMeta.textContent = (video.cat || 'Search') + ' · ' + (video.channel || 'YouTube') + (video.duration ? ' · ' + video.duration : '');
+        watchExt.href = 'https://www.youtube.com/watch?v=' + encodeURIComponent(video.id);
+        updateSaveButton();
+        renderList();
+      }
+
+      function updateSaveButton() {
+        const exists = savedVideos.some((v) => v.id === currentVideo.id);
+        saveBtn.textContent = exists ? 'Saved' : 'Save Video';
+      }
+
+      function renderTabs() {
+        const cats = searchResults.length
+          ? ['Search', 'All', 'Music', 'Science', 'Gaming', 'Saved']
+          : ['All', 'Music', 'Science', 'Gaming', 'Saved'];
+        tabsEl.replaceChildren();
+        cats.forEach((cat) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'tab' + (activeCategory === cat ? ' active' : '');
+          btn.textContent = cat === 'Saved' ? 'Saved (' + savedVideos.length + ')' : cat;
+          btn.addEventListener('click', () => {
+            activeCategory = cat;
+            renderTabs();
+            renderList();
+          });
+          tabsEl.appendChild(btn);
+        });
+      }
+
+      function renderList() {
+        listEl.replaceChildren();
+        const source = activeCategory === 'Search'
+          ? searchResults
+          : activeCategory === 'Saved'
+            ? savedVideos
+            : PRESETS.filter((v) => activeCategory === 'All' || v.cat === activeCategory);
+
+        if (source.length === 0) {
+          const empty = document.createElement('p');
+          empty.style.fontSize = '12px';
+          empty.style.color = '#a78bfa';
+          empty.textContent = 'No videos in this view yet. Search above to load YouTube videos inside Noventra.';
+          listEl.appendChild(empty);
+          return;
+        }
+
+        source.forEach((video) => {
+          const item = document.createElement('button');
+          item.type = 'button';
+          item.className = 'item' + (currentVideo.id === video.id ? ' active' : '');
+
+          const img = document.createElement('img');
+          img.src = 'https://i.ytimg.com/vi/' + encodeURIComponent(video.id) + '/hqdefault.jpg';
+          img.alt = video.title;
+          img.loading = 'lazy';
+
+          const info = document.createElement('div');
+          const h3 = document.createElement('h3');
+          h3.textContent = video.title;
+          const span = document.createElement('span');
+          span.textContent = (video.channel || 'YouTube') + (video.duration ? ' · ' + video.duration : ' · ' + video.cat);
+          info.appendChild(h3);
+          info.appendChild(span);
+
+          item.appendChild(img);
+          item.appendChild(info);
+          item.addEventListener('click', () => playVideo(video));
+          listEl.appendChild(item);
+        });
+      }
+
+      saveBtn.addEventListener('click', () => {
+        const exists = savedVideos.some((v) => v.id === currentVideo.id);
+        if (exists) {
+          savedVideos = savedVideos.filter((v) => v.id !== currentVideo.id);
+        } else {
+          savedVideos.unshift({ ...currentVideo, cat: 'Saved' });
+        }
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(savedVideos));
+        updateSaveButton();
+        renderTabs();
+        if (activeCategory === 'Saved') renderList();
+      });
+
+      urlForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const query = urlInput.value.trim();
+        if (!query) return;
+        const parsedId = extractVideoId(query);
+        if (parsedId) {
+          showStatus('');
+          playVideo({
+            id: parsedId,
+            title: 'YouTube Video (' + parsedId + ')',
+            cat: 'Direct',
+            channel: 'Direct Embed'
+          });
+          urlInput.value = '';
+          return;
+        }
+
+        showStatus('Searching YouTube inside Noventra for "' + query + '"...');
+        try {
+          const endpoint = API_BASE + '/api/youtube/search?q=' + encodeURIComponent(query);
+          const res = await fetch(endpoint);
+          if (!res.ok) throw new Error('Search failed');
+          const data = await res.json();
+          const items = Array.isArray(data.results)
+            ? data.results.filter((v) => v && /^[a-zA-Z0-9_-]{11}$/.test(String(v.id || '')))
+            : [];
+          if (!items.length) {
+            showStatus('No playable videos returned for "' + query + '". Try another search or paste a YouTube link.');
+            return;
+          }
+          searchResults = items.map((v) => ({ ...v, cat: 'Search' }));
+          activeCategory = 'Search';
+          showStatus('Loaded ' + searchResults.length + ' YouTube results directly inside Noventra.');
+          renderTabs();
+          playVideo(searchResults[0]);
+        } catch {
+          showStatus('Live YouTube search is unavailable right now — paste a direct YouTube link or click Open YouTube.');
+        }
+      });
+
+      renderTabs();
+      playVideo(PRESETS[0]);
+    </script>
+  </body>
+</html>

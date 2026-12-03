@@ -1,0 +1,12 @@
+{
+  "id": "among-us",
+  "title": "Among Us",
+  "category": "Multiplayer",
+  "description": "Complete ship tasks or sabotage and outsmart the crew before you get voted out.",
+  "controls": "WASD / Arrow keys + Mouse",
+  "iframeUrl": "https://ubg98.github.io/AmongUs/",
+  "accentColor": "#DC2626",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/among-us.png"
+}

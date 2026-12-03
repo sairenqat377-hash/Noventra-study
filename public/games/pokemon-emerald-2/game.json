@@ -1,0 +1,12 @@
+{
+  "id": "pokemon-emerald-2",
+  "title": "Pokemon Emerald",
+  "category": "RPG",
+  "description": "Embark on a classic Hoenn region monster-catching adventure right in your browser.",
+  "controls": "Arrow keys + Z / X / Enter",
+  "iframeUrl": "https://ubg89.github.io/PokemonEmerald2/",
+  "accentColor": "#10B981",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/pokemon-emerald-2.png"
+}

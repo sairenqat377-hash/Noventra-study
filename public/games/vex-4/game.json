@@ -1,0 +1,12 @@
+{
+  "id": "vex-4",
+  "title": "Vex 4",
+  "category": "Platformer",
+  "description": "Classic fast stickman parkour action packed with challenges and bonus rooms.",
+  "controls": "WASD / Arrow keys",
+  "iframeUrl": "https://ubg98.github.io/Vex4/",
+  "accentColor": "#B91C1C",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/vex-4.png"
+}

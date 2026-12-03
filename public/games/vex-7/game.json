@@ -1,0 +1,12 @@
+{
+  "id": "vex-7",
+  "title": "Vex 7",
+  "category": "Platformer",
+  "description": "Leap past saws, zip-lines, and grappling towers in the 7th Vex parkour challenge.",
+  "controls": "WASD / Arrow keys",
+  "iframeUrl": "https://ubg98.github.io/Vex7/",
+  "accentColor": "#E11D48",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/vex-7.png"
+}

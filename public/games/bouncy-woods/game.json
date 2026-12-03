@@ -1,0 +1,12 @@
+{
+  "id": "bouncy-woods",
+  "title": "Bouncy Woods",
+  "category": "Arcade",
+  "description": "Aim bouncy shots to shatter numbered woodland blocks before they reach the top.",
+  "controls": "Mouse drag to aim and release",
+  "iframeUrl": "https://ubg98.github.io/BouncyWoods/",
+  "accentColor": "#15803D",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/bouncy-woods.png"
+}

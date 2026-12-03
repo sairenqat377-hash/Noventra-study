@@ -6,11 +6,12 @@
       "section": "AI",
       "category": "AI Assistant",
       "description": "Open ChatGPT by OpenAI for writing, coding, brainstorming, and step-by-step explanations.",
-      "controls": "Web App · Opens Official Site",
+      "controls": "Direct Web App · Opens Official Site",
       "iframeUrl": "https://chatgpt.com/",
       "accentColor": "#10A37F",
       "iconType": "ai-chatgpt",
-      "useProxy": true,
+      "useProxy": false,
+      "externalLaunch": true,
       "thumbnailUrl": "/logos/chatgpt.jpg"
     },
     {
@@ -19,11 +20,12 @@
       "section": "AI",
       "category": "AI Assistant",
       "description": "Open Google Gemini for research, writing, coding help, and multimodal chat.",
-      "controls": "Web App · Opens Official Site",
+      "controls": "Direct Web App · Opens Official Site",
       "iframeUrl": "https://gemini.google.com/",
       "accentColor": "#4285F4",
       "iconType": "ai-gemini",
-      "useProxy": true,
+      "useProxy": false,
+      "externalLaunch": true,
       "thumbnailUrl": "/logos/gemini.jpg"
     },
     {
@@ -32,11 +34,12 @@
       "section": "AI",
       "category": "AI Assistant",
       "description": "Open Claude by Anthropic for thoughtful writing, coding, and deep document analysis.",
-      "controls": "Web App · Opens Official Site",
+      "controls": "Direct Web App · Opens Official Site",
       "iframeUrl": "https://claude.ai/",
       "accentColor": "#D97757",
       "iconType": "ai-claude",
-      "useProxy": true,
+      "useProxy": false,
+      "externalLaunch": true,
       "thumbnailUrl": "/logos/claude.jpg"
     },
     {

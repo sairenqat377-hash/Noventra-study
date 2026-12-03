@@ -1,0 +1,12 @@
+{
+  "id": "drift-boss",
+  "title": "Drift Boss",
+  "category": "Driving",
+  "description": "Time single-click drifts around narrow endless sky tracks to collect coins and upgrades.",
+  "controls": "Click / Spacebar to drift right, release to go straight",
+  "iframeUrl": "https://ubg98.github.io/DriftBoss/",
+  "accentColor": "#EC4899",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/drift-boss.png"
+}

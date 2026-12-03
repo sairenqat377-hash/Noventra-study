@@ -1,0 +1,12 @@
+{
+  "id": "tag",
+  "title": "Tag (2 Player)",
+  "category": "Arcade",
+  "description": "Chase friends across jump pads and platforms before the timer runs out.",
+  "controls": "WASD / Arrow keys",
+  "iframeUrl": "https://ubg98.github.io/Tag/",
+  "accentColor": "#8B5CF6",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/tag.png"
+}

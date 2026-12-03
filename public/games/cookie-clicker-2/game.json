@@ -1,0 +1,12 @@
+{
+  "id": "cookie-clicker-2",
+  "title": "Cookie Clicker 2",
+  "category": "Clicker",
+  "description": "Bake golden cookies, buy bakeries and factories, and climb exponential upgrades.",
+  "controls": "Mouse click / Touch",
+  "iframeUrl": "https://ubg98.github.io/CookieClicker2/",
+  "accentColor": "#D97706",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/cookie-clicker-2.png"
+}

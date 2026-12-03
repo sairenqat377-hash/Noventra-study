@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Noventra Twitch Player</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+        background: #0d0817;
+        color: #f5f3ff;
+        min-height: 100vh;
+        padding: 16px;
+      }
+      .shell { max-width: 1180px; margin: 0 auto; display: grid; gap: 14px; }
+      .topbar {
+        display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+        background: #171026; border: 1px solid #35215c; border-radius: 14px; padding: 12px 16px;
+      }
+      .brand { display: flex; align-items: center; gap: 10px; }
+      .badge {
+        width: 34px; height: 34px; border-radius: 10px; background: #9146ff;
+        display: grid; place-items: center; font-weight: 800; color: #fff; font-size: 13px;
+      }
+      .brand h1 { font-size: 16px; font-weight: 700; }
+      .brand p { font-size: 12px; color: #c4b5fd; }
+      .form { display: flex; flex: 1; min-width: 240px; max-width: 560px; gap: 8px; }
+      input {
+        flex: 1; background: #0a0514; border: 1px solid #3c2866; color: #f5f3ff;
+        border-radius: 10px; padding: 9px 12px; font-size: 13px; outline: none;
+      }
+      input:focus { border-color: #a855f7; }
+      .btn {
+        background: #9146ff; color: #fff; border: none; border-radius: 10px;
+        padding: 9px 14px; font-size: 12px; font-weight: 600; cursor: pointer; text-decoration: none;
+        display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+      }
+      .btn.secondary { background: #23163d; border: 1px solid #3c2866; color: #e9d5ff; }
+      .chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+      .chip {
+        background: #1b122e; border: 1px solid #35215c; color: #ddd6fe;
+        border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 600; cursor: pointer;
+      }
+      .chip.active { background: #9146ff; border-color: #a855f7; color: #fff; }
+      .stage {
+        display: grid; grid-template-columns: 1fr 330px; gap: 12px;
+        background: #140d22; border: 1px solid #35215c; border-radius: 14px; padding: 12px;
+      }
+      .stage.no-chat { grid-template-columns: 1fr; }
+      @media (max-width: 900px) { .stage { grid-template-columns: 1fr; } }
+      .video-wrap { position: relative; width: 100%; padding-top: 56.25%; background: #000; border-radius: 10px; overflow: hidden; }
+      .video-wrap iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+      .chat-wrap { min-height: 420px; border-radius: 10px; overflow: hidden; background: #0b0614; border: 1px solid #2e1d4d; }
+      .chat-wrap iframe { width: 100%; height: 100%; min-height: 420px; border: 0; }
+      .note { font-size: 12px; color: #c4b5fd; }
+    </style>
+  </head>
+  <body>
+    <main class="shell">
+      <header class="topbar">
+        <div class="brand">
+          <div class="badge">TV</div>
+          <div>
+            <h1>Twitch Live Embed Player</h1>
+            <p>Live gaming, esports, and creative streams directly inside Noventra</p>
+          </div>
+        </div>
+        <form id="ch-form" class="form">
+          <input id="ch-input" type="text" placeholder="Enter Twitch channel or paste twitch.tv/channel" />
+          <button class="btn" type="submit">Watch</button>
+          <button id="chat-toggle" class="btn secondary" type="button">Hide Chat</button>
+          <a id="open-ext" class="btn secondary" href="https://www.twitch.tv/esl_csgo" target="_blank" rel="noopener noreferrer">Open Twitch</a>
+        </form>
+      </header>
+
+      <div id="channel-chips" class="chips"></div>
+
+      <section id="stage" class="stage">
+        <div class="video-wrap">
+          <iframe id="player-frame" title="Twitch Stream Player" allowfullscreen></iframe>
+        </div>
+        <div id="chat-box" class="chat-wrap">
+          <iframe id="chat-frame" title="Twitch Live Chat"></iframe>
+        </div>
+      </section>
+
+      <p class="note" id="host-info"></p>
+    </main>
+
+    <script>
+      const CHANNELS = [
+        { handle: 'esl_csgo', label: 'ESL Counter-Strike' },
+        { handle: 'riotgames', label: 'Riot Games' },
+        { handle: 'gamesdonequick', label: 'GamesDoneQuick' },
+        { handle: 'chess', label: 'Chess' },
+        { handle: 'minecraft', label: 'Minecraft' },
+        { handle: 'monstercat', label: 'Monstercat Music' },
+        { handle: 'nasa', label: 'NASA Live' }
+      ];
+
+      function collectParentHosts() {
+        const hosts = new Set();
+        if (window.location.hostname) hosts.add(window.location.hostname);
+        try {
+          if (window.location.ancestorOrigins) {
+            for (let i = 0; i < window.location.ancestorOrigins.length; i++) {
+              const origin = window.location.ancestorOrigins[i];
+              if (origin) {
+                const h = new URL(origin).hostname;
+                if (h) hosts.add(h);
+              }
+            }
+          }
+        } catch {}
+        if (!hosts.size) hosts.add('localhost');
+        return Array.from(hosts);
+      }
+
+      const parentHosts = collectParentHosts();
+      const parentQuery = parentHosts.map((h) => 'parent=' + encodeURIComponent(h)).join('&');
+      let currentChannel = CHANNELS[0].handle;
+      let showChat = true;
+
+      const stage = document.getElementById('stage');
+      const chatBox = document.getElementById('chat-box');
+      const playerFrame = document.getElementById('player-frame');
+      const chatFrame = document.getElementById('chat-frame');
+      const chipsEl = document.getElementById('channel-chips');
+      const chForm = document.getElementById('ch-form');
+      const chInput = document.getElementById('ch-input');
+      const chatToggle = document.getElementById('chat-toggle');
+      const openExt = document.getElementById('open-ext');
+      const hostInfo = document.getElementById('host-info');
+
+      function parseChannel(raw) {
+        const cleaned = (raw || '').trim().replace(/^@/, '');
+        if (/^[a-zA-Z0-9_]{1,32}$/.test(cleaned)) return cleaned.toLowerCase();
+        try {
+          const url = new URL(cleaned.startsWith('http') ? cleaned : 'https://' + cleaned);
+          if (url.hostname.includes('twitch.tv')) {
+            const seg = url.pathname.split('/').filter(Boolean)[0] || '';
+            if (/^[a-zA-Z0-9_]{1,32}$/.test(seg)) return seg.toLowerCase();
+          }
+        } catch {
+          return null;
+        }
+        return null;
+      }
+
+      function renderChips() {
+        chipsEl.replaceChildren();
+        CHANNELS.forEach((ch) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'chip' + (currentChannel === ch.handle ? ' active' : '');
+          btn.textContent = ch.label;
+          btn.addEventListener('click', () => loadChannel(ch.handle));
+          chipsEl.appendChild(btn);
+        });
+      }
+
+      function loadChannel(handle) {
+        if (!/^[a-zA-Z0-9_]{1,32}$/.test(handle)) return;
+        currentChannel = handle;
+        const encodedCh = encodeURIComponent(handle);
+        playerFrame.src = 'https://player.twitch.tv/?channel=' + encodedCh + '&' + parentQuery + '&muted=false';
+        if (showChat) {
+          chatFrame.src = 'https://www.twitch.tv/embed/' + encodedCh + '/chat?' + parentQuery + '&darkpopout';
+        }
+        openExt.href = 'https://www.twitch.tv/' + encodedCh;
+        hostInfo.textContent = 'Channel: ' + handle + ' · Parents: ' + parentHosts.join(', ');
+        renderChips();
+      }
+
+      chatToggle.addEventListener('click', () => {
+        showChat = !showChat;
+        chatBox.style.display = showChat ? 'block' : 'none';
+        stage.classList.toggle('no-chat', !showChat);
+        chatToggle.textContent = showChat ? 'Hide Chat' : 'Show Chat';
+        if (showChat && !chatFrame.src.includes(currentChannel)) {
+          chatFrame.src = 'https://www.twitch.tv/embed/' + encodeURIComponent(currentChannel) + '/chat?' + parentQuery + '&darkpopout';
+        }
+      });
+
+      chForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const parsed = parseChannel(chInput.value);
+        if (!parsed) return;
+        chInput.value = '';
+        loadChannel(parsed);
+      });
+
+      loadChannel(currentChannel);
+    </script>
+  </body>
+</html>

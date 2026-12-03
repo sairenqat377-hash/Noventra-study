@@ -1,0 +1,12 @@
+{
+  "id": "super-mario-64",
+  "title": "Super Mario 64",
+  "category": "Platformer",
+  "description": "Explore Peach's Castle in 3D and collect Power Stars directly inside your browser.",
+  "controls": "Arrow keys + X / C / Space",
+  "iframeUrl": "https://ubg89.github.io/SuperMario64/",
+  "accentColor": "#2563EB",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/super-mario-64.png"
+}

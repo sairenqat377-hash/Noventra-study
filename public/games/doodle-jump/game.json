@@ -1,0 +1,12 @@
+{
+  "id": "doodle-jump",
+  "title": "Doodle Jump",
+  "category": "Arcade",
+  "description": "Bounce endlessly upward across springs, jetpacks, and moving platforms.",
+  "controls": "Left / Right arrows or A / D",
+  "iframeUrl": "https://ubg98.github.io/DoodleJump/",
+  "accentColor": "#22C55E",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/doodle-jump.png"
+}

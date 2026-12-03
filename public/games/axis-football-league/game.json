@@ -1,0 +1,12 @@
+{
+  "id": "axis-football-league",
+  "title": "Axis Football League",
+  "category": "Sports",
+  "description": "Call plays, pass deep, and lead your football squad to the championship.",
+  "controls": "Mouse + WASD / Arrow keys",
+  "iframeUrl": "https://ubg89.github.io/AxisFootballLeague/",
+  "accentColor": "#1D4ED8",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/axis-football-league.png"
+}

@@ -1,0 +1,12 @@
+{
+  "id": "galaga",
+  "title": "Galaga Classic",
+  "category": "Arcade",
+  "description": "Blast formations of diving alien squadrons in this timeless retro space shooter.",
+  "controls": "Arrow keys + Spacebar",
+  "iframeUrl": "https://ubg89.github.io/Galaga/",
+  "accentColor": "#2563EB",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/galaga.png"
+}

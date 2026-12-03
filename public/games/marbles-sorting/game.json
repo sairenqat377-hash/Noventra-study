@@ -1,0 +1,12 @@
+{
+  "id": "marbles-sorting",
+  "title": "Marbles Sorting",
+  "category": "Puzzle",
+  "description": "Organize shimmering glass marbles by color in relaxing logic stages.",
+  "controls": "Mouse click / Touch",
+  "iframeUrl": "https://ubg98.github.io/MarblesSorting/",
+  "accentColor": "#6366F1",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/marbles-sorting.png"
+}

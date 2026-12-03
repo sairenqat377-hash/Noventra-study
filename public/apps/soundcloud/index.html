@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Noventra SoundCloud Player</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+        background: #0d0817;
+        color: #f5f3ff;
+        min-height: 100vh;
+        padding: 18px;
+      }
+      .shell { max-width: 1020px; margin: 0 auto; display: grid; gap: 16px; }
+      .topbar {
+        display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+        background: #171026; border: 1px solid #35215c; border-radius: 14px; padding: 12px 16px;
+      }
+      .brand { display: flex; align-items: center; gap: 10px; }
+      .badge {
+        width: 34px; height: 34px; border-radius: 10px; background: #ff5500;
+        display: grid; place-items: center; font-weight: 800; color: #fff; font-size: 13px;
+      }
+      .brand h1 { font-size: 16px; font-weight: 700; }
+      .brand p { font-size: 12px; color: #c4b5fd; }
+      .form { display: flex; flex: 1; min-width: 240px; max-width: 560px; gap: 8px; }
+      input {
+        flex: 1; background: #0a0514; border: 1px solid #3c2866; color: #f5f3ff;
+        border-radius: 10px; padding: 9px 12px; font-size: 13px; outline: none;
+      }
+      input:focus { border-color: #ff5500; }
+      .btn {
+        background: #ff5500; color: #fff; border: none; border-radius: 10px;
+        padding: 9px 14px; font-size: 12px; font-weight: 700; cursor: pointer; text-decoration: none;
+        display: inline-flex; align-items: center; white-space: nowrap;
+      }
+      .btn.secondary { background: #23163d; border: 1px solid #3c2866; color: #e9d5ff; }
+      .grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; }
+      @media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
+      .player-wrap {
+        background: #140d22; border: 1px solid #35215c; border-radius: 14px; padding: 14px;
+      }
+      .player-wrap iframe { width: 100%; height: 420px; border: 0; border-radius: 10px; }
+      .presets { display: grid; gap: 10px; align-content: start; }
+      .card {
+        background: #19102b; border: 1px solid #342159; border-radius: 12px; padding: 13px 15px;
+        text-align: left; color: inherit; cursor: pointer;
+      }
+      .card:hover, .card.active { border-color: #ff5500; background: #26173d; }
+      .card h3 { font-size: 14px; font-weight: 700; }
+      .card p { font-size: 12px; color: #c4b5fd; margin-top: 2px; }
+      .err { font-size: 12px; color: #fca5a5; display: none; }
+      .err.show { display: block; }
+    </style>
+  </head>
+  <body>
+    <main class="shell">
+      <header class="topbar">
+        <div class="brand">
+          <div class="badge">SC</div>
+          <div>
+            <h1>SoundCloud Embedded Player</h1>
+            <p>Stream audio tracks and playlists or paste any soundcloud.com URL inside Noventra</p>
+          </div>
+        </div>
+        <form id="sc-form" class="form">
+          <input id="sc-input" type="text" placeholder="Paste https://soundcloud.com/artist/track or playlist URL" />
+          <button class="btn" type="submit">Load Track</button>
+          <a id="ext-link" class="btn secondary" href="https://soundcloud.com/" target="_blank" rel="noopener noreferrer">Open SoundCloud</a>
+        </form>
+      </header>
+      <div id="err-msg" class="err"></div>
+
+      <section class="grid">
+        <div class="player-wrap">
+          <iframe id="sc-frame" title="SoundCloud Audio Player" allow="autoplay"></iframe>
+        </div>
+        <aside id="preset-list" class="presets"></aside>
+      </section>
+    </main>
+
+    <script>
+      const PRESETS = [
+        { title: 'Electronic & Chill Study Beats', desc: 'Lofi & ambient instrumentals', url: 'https://soundcloud.com/lofi_girl/sets/lofi-hip-hop-beats-to-relax-study-to' },
+        { title: 'NoCopyrightSounds (NCS)', desc: 'Popular electronic & gaming mixes', url: 'https://soundcloud.com/nocopyrightsounds' },
+        { title: 'Monstercat Electronic', desc: 'EDM, bass & synthwave releases', url: 'https://soundcloud.com/monstercat' },
+        { title: 'Synthwave Radio Mixes', desc: 'Retro neon synth tracks', url: 'https://soundcloud.com/newretrowave' }
+      ];
+
+      let current = PRESETS[0];
+      const scFrame = document.getElementById('sc-frame');
+      const presetList = document.getElementById('preset-list');
+      const scForm = document.getElementById('sc-form');
+      const scInput = document.getElementById('sc-input');
+      const extLink = document.getElementById('ext-link');
+      const errMsg = document.getElementById('err-msg');
+
+      function isValidSoundCloudUrl(raw) {
+        try {
+          const u = new URL((raw || '').trim());
+          return (u.protocol === 'https:' || u.protocol === 'http:') && u.hostname.endsWith('soundcloud.com');
+        } catch {
+          return false;
+        }
+      }
+
+      function loadTrack(item) {
+        if (!isValidSoundCloudUrl(item.url)) return;
+        current = item;
+        errMsg.classList.remove('show');
+        scFrame.src = 'https://w.soundcloud.com/player/?url=' + encodeURIComponent(item.url) + '&color=%23ff5500&auto_play=false&show_teaser=true&visual=true';
+        extLink.href = item.url;
+        renderPresets();
+      }
+
+      function renderPresets() {
+        presetList.replaceChildren();
+        PRESETS.forEach((p) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'card' + (current.url === p.url ? ' active' : '');
+          const h3 = document.createElement('h3');
+          h3.textContent = p.title;
+          const desc = document.createElement('p');
+          desc.textContent = p.desc;
+          btn.appendChild(h3);
+          btn.appendChild(desc);
+          btn.addEventListener('click', () => loadTrack(p));
+          presetList.appendChild(btn);
+        });
+      }
+
+      scForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const raw = scInput.value.trim();
+        if (!isValidSoundCloudUrl(raw)) {
+          errMsg.textContent = 'Please paste a valid https://soundcloud.com/... track, playlist, or artist URL.';
+          errMsg.classList.add('show');
+          return;
+        }
+        scInput.value = '';
+        loadTrack({ title: 'Custom SoundCloud Link', desc: raw, url: raw });
+      });
+
+      loadTrack(current);
+    </script>
+  </body>
+</html>

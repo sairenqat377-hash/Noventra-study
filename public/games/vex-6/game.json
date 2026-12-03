@@ -1,0 +1,12 @@
+{
+  "id": "vex-6",
+  "title": "Vex 6",
+  "category": "Platformer",
+  "description": "Fast stickman parkour action with daily bonus stages and unlockable skins.",
+  "controls": "WASD / Arrow keys",
+  "iframeUrl": "https://ubg98.github.io/Vex6/",
+  "accentColor": "#BE123C",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/vex-6.png"
+}

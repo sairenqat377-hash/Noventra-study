@@ -1,0 +1,12 @@
+{
+  "id": "bloons-td-4",
+  "title": "Bloons TD 4",
+  "category": "Strategy",
+  "description": "Place dart monkeys, super monkeys, and tack towers to stop waves of bloons.",
+  "controls": "Mouse click to place and upgrade towers",
+  "iframeUrl": "https://ubg89.github.io/BloonsTowerDefense4/",
+  "accentColor": "#16A34A",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/bloons-td-4.png"
+}

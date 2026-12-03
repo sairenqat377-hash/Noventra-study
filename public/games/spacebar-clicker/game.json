@@ -1,0 +1,12 @@
+{
+  "id": "spacebar-clicker",
+  "title": "Spacebar Clicker",
+  "category": "Clicker",
+  "description": "Mash your spacebar at lightning speed and unlock automated click multipliers.",
+  "controls": "Spacebar / Click",
+  "iframeUrl": "https://ubg98.github.io/SpaceBarClicker/",
+  "accentColor": "#6366F1",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/spacebar-clicker.png"
+}

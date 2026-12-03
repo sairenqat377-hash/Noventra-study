@@ -54,6 +54,7 @@ import { AdminDashboard } from './components/AdminDashboard';
 import {
   authFetch,
   fetchCurrentUser,
+  getApiBaseUrl,
   logoutSession,
   registerSessionExpiredHandler,
   rememberSavedUsername,
@@ -76,8 +77,8 @@ const NEWTAB_URL = 'noventra://newtab';
 const SIDEBAR_SECTIONS: Array<Exclude<NavSection, 'Home'>> = [
   'Games',
   'Apps',
-  'AI',
   'Movies',
+  'AI',
   'Anime',
 ];
 
@@ -119,7 +120,7 @@ function parseTabRoute(url: string):
 
   if (url.startsWith('noventra://section/')) {
     const sec = url.slice('noventra://section/'.length) as NavSection;
-    if (sec === 'Games' || sec === 'Apps' || sec === 'AI') {
+    if (sec === 'Games' || sec === 'Apps' || sec === 'Movies' || sec === 'AI') {
       return { type: 'newtab', section: sec };
     }
   }
@@ -529,12 +530,20 @@ export default function App() {
               const r = await fetch(resolveAppUrl(path));
               if (!r.ok) return [];
               const data: { items?: GameEntry[] } = await r.json();
-              return (data.items || []).map((item) => ({
-                ...item,
-                iframeUrl: resolveAppUrl(item.iframeUrl),
-                thumbnailUrl: item.thumbnailUrl ? resolveAppUrl(item.thumbnailUrl) : undefined,
-                jsonPath: path,
-              }));
+              return (data.items || []).map((item) => {
+                let resolvedIframe = resolveAppUrl(item.iframeUrl);
+                const apiBase = getApiBaseUrl();
+                if (item.id === 'youtube' && apiBase && resolvedIframe.includes('/apps/youtube/')) {
+                  const sep = resolvedIframe.includes('?') ? '&' : '?';
+                  resolvedIframe = `${resolvedIframe}${sep}apiBase=${encodeURIComponent(apiBase)}`;
+                }
+                return {
+                  ...item,
+                  iframeUrl: resolvedIframe,
+                  thumbnailUrl: item.thumbnailUrl ? resolveAppUrl(item.thumbnailUrl) : undefined,
+                  jsonPath: path,
+                };
+              });
             } catch {
               return [];
             }
@@ -825,7 +834,7 @@ export default function App() {
       return;
     }
 
-    const secMatch = (['Games', 'Apps', 'AI'] as const).find(
+    const secMatch = (['Games', 'Apps', 'Movies', 'AI'] as const).find(
       (s) => s.toLowerCase() === raw.toLowerCase()
     );
     if (secMatch) {
@@ -1729,10 +1738,10 @@ export default function App() {
           <nav className="flex flex-1 flex-col gap-1 px-2.5 py-1 overflow-y-auto">
             {SIDEBAR_SECTIONS.map((sec) => {
               const isSelected = parsedRoute.type === 'newtab' && activeSection === sec;
-              const isSoonSection = sec === 'Movies' || sec === 'Anime';
+              const isSoonSection = sec === 'Anime';
               return (
                 <React.Fragment key={sec}>
-                  {sec === 'Movies' && (
+                  {sec === 'Anime' && (
                     <div className="mt-2 border-t border-[#D8B4FE] pt-2 dark:border-[#3B2663]">
                       <div
                         className={`pb-1 font-extrabold tracking-widest text-[#7C3AED] uppercase dark:text-[#C084FC] ${

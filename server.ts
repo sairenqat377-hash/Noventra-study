@@ -437,22 +437,38 @@ function rewriteHtmlForNoventra(html: string, finalUrl: string): string {
     return null;
   }
 
-  // Prevent SecurityError from SPAs calling history.pushState/replaceState with remote origin
+  // Restore real target pathname before SPA routers read window.location.pathname
   try {
+    var targetParsed = new URL(BASE_URL);
+    var targetPath = (targetParsed.pathname || '/') + (targetParsed.search || '') + (targetParsed.hash || '');
     var origPush = history.pushState.bind(history);
     var origReplace = history.replaceState.bind(history);
+    try {
+      origReplace(history.state, '', targetPath);
+    } catch (_) {}
     history.pushState = function (state, title, url) {
       try {
         if (!url) return origPush(state, title);
-        return origPush(state, title, '#nv=' + encodeURIComponent(String(url)));
+        var next = new URL(String(url), BASE_URL);
+        return origPush(state, title, (next.pathname || '/') + (next.search || '') + (next.hash || ''));
       } catch (_) {}
     };
     history.replaceState = function (state, title, url) {
       try {
         if (!url) return origReplace(state, title);
-        return origReplace(state, title, '#nv=' + encodeURIComponent(String(url)));
+        var next = new URL(String(url), BASE_URL);
+        return origReplace(state, title, (next.pathname || '/') + (next.search || '') + (next.hash || ''));
       } catch (_) {}
     };
+  } catch (_) {}
+
+  // Prevent SPA ServiceWorker registration failures under proxied paths
+  try {
+    if (navigator && navigator.serviceWorker) {
+      navigator.serviceWorker.register = function () {
+        return Promise.resolve({});
+      };
+    }
   } catch (_) {}
 
   // Route window.open calls cleanly inside Noventra
@@ -752,6 +768,84 @@ export async function createNoventraApp(options?: {
         instant: null,
         results: [],
       });
+    }
+  });
+
+  app.get('/api/youtube/search', async (req: Request, res: Response) => {
+    const rawQuery = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+    if (!rawQuery) {
+      res.status(400).json({ error: 'Search query is required.' });
+      return;
+    }
+    const q = rawQuery.slice(0, 120);
+    try {
+      const ytRes = await fetch(
+        `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`,
+        {
+          headers: {
+            'User-Agent':
+              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+            'Accept-Language': 'en-US,en;q=0.9',
+          },
+          signal: AbortSignal.timeout(7000),
+        }
+      );
+      if (!ytRes.ok) {
+        res.status(502).json({ error: 'YouTube search temporarily unavailable.' });
+        return;
+      }
+      const html = await ytRes.text();
+      const match =
+        html.match(/var ytInitialData = (\{.*?\});<\/script>/s) ||
+        html.match(/ytInitialData\s*=\s*(\{.*?\});/s);
+      if (!match) {
+        res.json({ results: [] });
+        return;
+      }
+      const data = JSON.parse(match[1]) as {
+        contents?: {
+          twoColumnSearchResultsRenderer?: {
+            primaryContents?: {
+              sectionListRenderer?: {
+                contents?: Array<{
+                  itemSectionRenderer?: {
+                    contents?: Array<{
+                      videoRenderer?: {
+                        videoId?: string;
+                        title?: { runs?: Array<{ text?: string }> };
+                        ownerText?: { runs?: Array<{ text?: string }> };
+                        lengthText?: { simpleText?: string };
+                      };
+                    }>;
+                  };
+                }>;
+              };
+            };
+          };
+        };
+      };
+      const contents =
+        data?.contents?.twoColumnSearchResultsRenderer?.primaryContents?.sectionListRenderer
+          ?.contents || [];
+      const results: Array<{ id: string; title: string; channel: string; duration: string }> = [];
+      for (const sec of contents) {
+        for (const c of sec?.itemSectionRenderer?.contents || []) {
+          const v = c.videoRenderer;
+          if (v?.videoId && /^[a-zA-Z0-9_-]{11}$/.test(v.videoId)) {
+            results.push({
+              id: v.videoId,
+              title: v.title?.runs?.map((r) => r.text || '').join('') || 'YouTube Video',
+              channel: v.ownerText?.runs?.[0]?.text || 'YouTube',
+              duration: v.lengthText?.simpleText || 'Live',
+            });
+          }
+          if (results.length >= 14) break;
+        }
+        if (results.length >= 14) break;
+      }
+      res.json({ results });
+    } catch {
+      res.status(502).json({ error: 'Unable to fetch YouTube search results.' });
     }
   });
 

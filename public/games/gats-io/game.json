@@ -1,0 +1,12 @@
+{
+  "id": "gats-io",
+  "title": "Gats.io",
+  "category": "Multiplayer",
+  "description": "Top-down tactical multiplayer gunfight arena with armor and perk loadouts.",
+  "controls": "WASD + Mouse aim/shoot + R reload",
+  "iframeUrl": "https://gats.io/",
+  "accentColor": "#4F46E5",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/gats-io.png"
+}

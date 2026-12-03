@@ -1,0 +1,12 @@
+{
+  "id": "vex-5",
+  "title": "Vex 5",
+  "category": "Platformer",
+  "description": "Sprint, slide, and wall-jump through classic hazardous obstacle acts.",
+  "controls": "WASD / Arrow keys",
+  "iframeUrl": "https://ubg98.github.io/Vex5/",
+  "accentColor": "#DC2626",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/vex-5.png"
+}

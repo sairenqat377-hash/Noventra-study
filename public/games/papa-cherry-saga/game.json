@@ -1,0 +1,12 @@
+{
+  "id": "papa-cherry-saga",
+  "title": "Papa Cherry Saga",
+  "category": "Puzzle",
+  "description": "Match sweet pastries and cherries in colorful combos.",
+  "controls": "Mouse drag / Touch",
+  "iframeUrl": "https://ubg98.github.io/PapaCherrySaga/",
+  "accentColor": "#EC4899",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/papa-cherry-saga.png"
+}

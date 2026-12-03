@@ -1,0 +1,12 @@
+{
+  "id": "fnaf",
+  "title": "Five Nights at Freddy's",
+  "category": "Horror",
+  "description": "Survive five tense shifts watching security cameras and managing power against roaming animatronics.",
+  "controls": "Mouse click doors, lights, and monitor",
+  "iframeUrl": "https://ubg98.github.io/FNAF/",
+  "accentColor": "#991B1B",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/fnaf.png"
+}

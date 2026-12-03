@@ -1,0 +1,12 @@
+{
+  "id": "dummy-never-fails-2",
+  "title": "Dummy Never Fails 2",
+  "category": "Puzzle",
+  "description": "Fire crash-test dummies from cannons into exact target zones using physics.",
+  "controls": "Mouse aim and shoot",
+  "iframeUrl": "https://ubg89.github.io/DummyNeverFails2/",
+  "accentColor": "#D97706",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/dummy-never-fails-2.png"
+}

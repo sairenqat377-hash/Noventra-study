@@ -1,0 +1,12 @@
+{
+  "id": "volley-random",
+  "title": "Volley Random",
+  "category": "Sports",
+  "description": "Bouncy 2-player ragdoll volleyball with wild ball sizes and court modifiers.",
+  "controls": "W / Up Arrow to jump and spike",
+  "iframeUrl": "https://ubg98.github.io/VolleyRandom/",
+  "accentColor": "#0EA5E9",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/volley-random.jpg"
+}

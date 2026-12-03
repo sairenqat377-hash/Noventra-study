@@ -1,0 +1,12 @@
+{
+  "id": "starblast-io",
+  "title": "Starblast.io",
+  "category": "Multiplayer",
+  "description": "Mine asteroids, upgrade spaceships, and battle pilots in multiplayer space arenas.",
+  "controls": "Mouse / Keyboard",
+  "iframeUrl": "https://starblast.io/",
+  "accentColor": "#0EA5E9",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/starblast-io.png"
+}

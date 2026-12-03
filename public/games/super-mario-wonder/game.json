@@ -1,0 +1,12 @@
+{
+  "id": "super-mario-wonder",
+  "title": "Super Mario Wonder",
+  "category": "Platformer",
+  "description": "Classic side-scrolling jump-and-run platforming with power-ups and coin stages.",
+  "controls": "Arrow keys / WASD + Jump",
+  "iframeUrl": "https://ubg98.github.io/SuperMarioWonder/",
+  "accentColor": "#DC2626",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/super-mario-wonder.png"
+}

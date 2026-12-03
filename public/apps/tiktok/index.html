@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Noventra TikTok Player</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+        background: #0d0817;
+        color: #f5f3ff;
+        min-height: 100vh;
+        padding: 16px;
+      }
+      .shell { max-width: 1020px; margin: 0 auto; display: grid; gap: 14px; }
+      .topbar {
+        display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+        background: #171026; border: 1px solid #35215c; border-radius: 14px; padding: 12px 16px;
+      }
+      .brand { display: flex; align-items: center; gap: 10px; }
+      .badge {
+        width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(135deg, #25f4ee, #fe2c55);
+        display: grid; place-items: center; font-weight: 800; color: #090512; font-size: 13px;
+      }
+      .brand h1 { font-size: 16px; font-weight: 700; }
+      .brand p { font-size: 12px; color: #c4b5fd; }
+      .form { display: flex; flex: 1; min-width: 240px; max-width: 560px; gap: 8px; }
+      input {
+        flex: 1; background: #0a0514; border: 1px solid #3c2866; color: #f5f3ff;
+        border-radius: 10px; padding: 9px 12px; font-size: 13px; outline: none;
+      }
+      input:focus { border-color: #fe2c55; }
+      .btn {
+        background: #ec4899; color: #fff; border: none; border-radius: 10px;
+        padding: 9px 14px; font-size: 12px; font-weight: 700; cursor: pointer; text-decoration: none;
+        display: inline-flex; align-items: center; white-space: nowrap;
+      }
+      .btn.secondary { background: #23163d; border: 1px solid #3c2866; color: #e9d5ff; }
+      .stage { display: grid; grid-template-columns: 360px 1fr; gap: 16px; align-items: start; }
+      @media (max-width: 780px) { .stage { grid-template-columns: 1fr; } }
+      .phone-frame {
+        background: #07040e; border: 1px solid #35215c; border-radius: 18px; padding: 10px;
+        display: grid; gap: 10px; justify-items: center;
+      }
+      .phone-frame iframe {
+        width: 100%; max-width: 340px; height: 560px; border: 0; border-radius: 12px; background: #000;
+      }
+      .nav-row { display: flex; gap: 8px; width: 100%; justify-content: space-between; }
+      .clip-list {
+        background: #140d22; border: 1px solid #35215c; border-radius: 14px; padding: 14px;
+        display: grid; gap: 10px;
+      }
+      .clip-card {
+        background: #1b122e; border: 1px solid #312054; border-radius: 10px; padding: 12px;
+        text-align: left; color: inherit; cursor: pointer;
+      }
+      .clip-card:hover, .clip-card.active { border-color: #ec4899; background: #271742; }
+      .clip-card h3 { font-size: 14px; font-weight: 600; }
+      .clip-card p { font-size: 12px; color: #c4b5fd; margin-top: 3px; }
+      .err { font-size: 12px; color: #fca5a5; display: none; }
+      .err.show { display: block; }
+    </style>
+  </head>
+  <body>
+    <main class="shell">
+      <header class="topbar">
+        <div class="brand">
+          <div class="badge">TT</div>
+          <div>
+            <h1>TikTok Video Player</h1>
+            <p>Watch embedded clips cleanly or paste any TikTok video URL without 404 errors</p>
+          </div>
+        </div>
+        <form id="tt-form" class="form">
+          <input id="tt-input" type="text" placeholder="Paste tiktok.com/@user/video/123456... or video ID" />
+          <button class="btn" type="submit">Load Clip</button>
+          <a id="open-tt" class="btn secondary" href="https://www.tiktok.com/" target="_blank" rel="noopener noreferrer">Open TikTok</a>
+        </form>
+      </header>
+      <div id="err-msg" class="err"></div>
+
+      <section class="stage">
+        <div class="phone-frame">
+          <iframe id="tt-frame" title="TikTok Embedded Video" allow="autoplay; encrypted-media; fullscreen"></iframe>
+          <div class="nav-row">
+            <button id="prev-btn" class="btn secondary" type="button">Previous</button>
+            <button id="next-btn" class="btn" type="button">Next Clip</button>
+          </div>
+        </div>
+
+        <aside class="clip-list">
+          <h2 style="font-size:15px;">Featured Clips</h2>
+          <div id="clip-items" style="display:grid;gap:8px;"></div>
+        </aside>
+      </section>
+    </main>
+
+    <script>
+      const CLIPS = [
+        { id: '6768504823336815877', title: 'Zach King — Magic Broomstick Illusion', author: '@zachking', url: 'https://www.tiktok.com/@zachking/video/6768504823336815877' },
+        { id: '6975530392399645957', title: 'Khaby Lame — Life Hack Reaction', author: '@khaby.lame', url: 'https://www.tiktok.com/@khaby.lame/video/6975530392399645957' },
+        { id: '7106594312292453675', title: 'TikTok Official Spotlight', author: '@tiktok', url: 'https://www.tiktok.com/@tiktok/video/7106594312292453675' },
+        { id: '7091755331280702766', title: 'MrBeast — Creator Challenge Clip', author: '@mrbeast', url: 'https://www.tiktok.com/@mrbeast/video/7091755331280702766' },
+        { id: '6862153058223197445', title: 'Bella Poarch — Trending Audio Clip', author: '@bellapoarch', url: 'https://www.tiktok.com/@bellapoarch/video/6862153058223197445' },
+        { id: '6718335390845095173', title: 'Dog Skateboard Classic Clip', author: '@scout2015', url: 'https://www.tiktok.com/@scout2015/video/6718335390845095173' }
+      ];
+
+      let activeIdx = 0;
+      const ttFrame = document.getElementById('tt-frame');
+      const itemsEl = document.getElementById('clip-items');
+      const openTt = document.getElementById('open-tt');
+      const prevBtn = document.getElementById('prev-btn');
+      const nextBtn = document.getElementById('next-btn');
+      const ttForm = document.getElementById('tt-form');
+      const ttInput = document.getElementById('tt-input');
+      const errMsg = document.getElementById('err-msg');
+
+      function extractTikTokId(raw) {
+        const val = (raw || '').trim();
+        if (/^\d{10,25}$/.test(val)) return val;
+        const match = val.match(/\/video\/(\d{10,25})/);
+        return match ? match[1] : null;
+      }
+
+      function loadClip(clip) {
+        if (!/^\d{10,25}$/.test(clip.id)) return;
+        errMsg.classList.remove('show');
+        ttFrame.src = 'https://www.tiktok.com/player/v1/' + encodeURIComponent(clip.id) + '?music_info=1&description=1';
+        openTt.href = clip.url || ('https://www.tiktok.com/');
+        renderClips(clip.id);
+      }
+
+      function renderClips(currentId) {
+        itemsEl.replaceChildren();
+        CLIPS.forEach((clip, idx) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'clip-card' + (currentId === clip.id ? ' active' : '');
+          const h3 = document.createElement('h3');
+          h3.textContent = clip.title;
+          const p = document.createElement('p');
+          p.textContent = clip.author;
+          btn.appendChild(h3);
+          btn.appendChild(p);
+          btn.addEventListener('click', () => {
+            activeIdx = idx;
+            loadClip(clip);
+          });
+          itemsEl.appendChild(btn);
+        });
+      }
+
+      prevBtn.addEventListener('click', () => {
+        activeIdx = (activeIdx - 1 + CLIPS.length) % CLIPS.length;
+        loadClip(CLIPS[activeIdx]);
+      });
+
+      nextBtn.addEventListener('click', () => {
+        activeIdx = (activeIdx + 1) % CLIPS.length;
+        loadClip(CLIPS[activeIdx]);
+      });
+
+      ttForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const id = extractTikTokId(ttInput.value);
+        if (!id) {
+          errMsg.textContent = 'Paste a full TikTok video URL (containing /video/<id>) or a numeric video ID.';
+          errMsg.classList.add('show');
+          return;
+        }
+        const url = ttInput.value.trim().startsWith('http') ? ttInput.value.trim() : 'https://www.tiktok.com/';
+        ttInput.value = '';
+        loadClip({ id, title: 'Custom TikTok (' + id + ')', author: 'Loaded from URL', url });
+      });
+
+      loadClip(CLIPS[0]);
+    </script>
+  </body>
+</html>

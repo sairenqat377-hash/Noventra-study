@@ -36,8 +36,8 @@ interface NewTabPageProps {
 const MENU_SECTIONS: Array<Exclude<NavSection, 'Home'>> = [
   'Games',
   'Apps',
-  'AI',
   'Movies',
+  'AI',
   'Anime',
 ];
 
@@ -140,7 +140,6 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
     if (q) {
       const match = items.find(
         (item) =>
-          item.section !== 'Movies' &&
           item.section !== 'Anime' &&
           (item.title.toLowerCase().includes(q) || item.category.toLowerCase().includes(q))
       );
@@ -183,6 +182,13 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
           </button>
           <button
             type="button"
+            onClick={() => onSelectSection('Movies')}
+            className="whitespace-nowrap shrink-0 text-[#2E1065]/90 hover:underline dark:text-[#E9D5FF]"
+          >
+            Movies
+          </button>
+          <button
+            type="button"
             onClick={() => onSelectSection('AI')}
             className="whitespace-nowrap shrink-0 text-[#2E1065]/90 hover:underline dark:text-[#E9D5FF]"
           >
@@ -218,7 +224,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
               >
                 <div className="grid grid-cols-3 gap-1.5">
                   {MENU_SECTIONS.map((sec) => {
-                    const isSoon = sec === 'Movies' || sec === 'Anime';
+                    const isSoon = sec === 'Anime';
                     return (
                       <button
                         key={sec}

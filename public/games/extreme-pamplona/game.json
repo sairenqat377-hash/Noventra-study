@@ -1,0 +1,12 @@
+{
+  "id": "extreme-pamplona",
+  "title": "Extreme Pamplona",
+  "category": "Arcade",
+  "description": "Sprint across rooftops and hurdles around the world outrunning wild chasers.",
+  "controls": "Left / Right arrows + Spacebar to jump",
+  "iframeUrl": "https://ubg89.github.io/ExtremePamplona/",
+  "accentColor": "#EF4444",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/extreme-pamplona.png"
+}

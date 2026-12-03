@@ -1,0 +1,12 @@
+{
+  "id": "gun-mayhem-redux",
+  "title": "Gun Mayhem Redux",
+  "category": "Action",
+  "description": "Knock opponents off floating arenas with crates, perks, and explosive firepower.",
+  "controls": "Arrow keys + Z / X (supports 2-4 players)",
+  "iframeUrl": "https://ubg89.github.io/GunMayhemRedux/",
+  "accentColor": "#B45309",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/gun-mayhem-redux.png"
+}

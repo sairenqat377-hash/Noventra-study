@@ -72,7 +72,7 @@ export function shouldUseProxyForItem(
   if (!settings.enabled || settings.mode === 'direct') return false;
   if (!isRemoteHttpUrl(item.iframeUrl)) return false;
   if (settings.mode === 'always') return true;
-  return Boolean(item.useProxy || item.externalLaunch);
+  return Boolean(item.useProxy);
 }
 
 export function resolveItemFrameSrc(
@@ -84,6 +84,36 @@ export function resolveItemFrameSrc(
   if (!isRemoteHttpUrl(item.iframeUrl)) {
     return { src: item.iframeUrl, viaProxy: false };
   }
+
+  let targetUrl = item.iframeUrl;
+  if (
+    /^https:\/\/(?:player\.twitch\.tv|www\.twitch\.tv\/embed)\//i.test(targetUrl) &&
+    typeof window !== 'undefined'
+  ) {
+    try {
+      const parsed = new URL(targetUrl);
+      const hosts = new Set<string>();
+      if (window.location.hostname) hosts.add(window.location.hostname);
+      const ancestors = window.location.ancestorOrigins;
+      if (ancestors) {
+        for (let i = 0; i < ancestors.length; i++) {
+          try {
+            const h = new URL(ancestors[i]).hostname;
+            if (h) hosts.add(h);
+          } catch {
+            // Ignore malformed ancestor origins
+          }
+        }
+      }
+      if (!hosts.size) hosts.add('localhost');
+      parsed.searchParams.delete('parent');
+      hosts.forEach((h) => parsed.searchParams.append('parent', h));
+      targetUrl = parsed.toString();
+    } catch {
+      // Keep original targetUrl
+    }
+  }
+
   const wantProxy =
     overrideMode === 'proxy'
       ? true
@@ -92,10 +122,10 @@ export function resolveItemFrameSrc(
         : shouldUseProxyForItem(item, settings);
 
   if (wantProxy) {
-    const proxied = buildProxyEndpoint(item.iframeUrl, settings, backendAvailable);
+    const proxied = buildProxyEndpoint(targetUrl, settings, backendAvailable);
     if (proxied) {
       return { src: proxied, viaProxy: true };
     }
   }
-  return { src: item.iframeUrl, viaProxy: false };
+  return { src: targetUrl, viaProxy: false };
 }

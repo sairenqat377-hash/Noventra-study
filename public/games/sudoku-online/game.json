@@ -1,0 +1,12 @@
+{
+  "id": "sudoku-online",
+  "title": "Sudoku",
+  "category": "Puzzle",
+  "description": "Sharp daily logic number grids with difficulty levels and hints.",
+  "controls": "Click cells and enter 1-9",
+  "iframeUrl": "https://playpager.com/embed/sudoku/index.html",
+  "accentColor": "#6366F1",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/sudoku-online.jpg"
+}

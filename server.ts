@@ -23,8 +23,8 @@ import {
   deleteCustomRole,
   ensureDbReady,
   getDbPersistenceInfo,
-  getUnclaimedAdminUsernames,
   getUserBySessionToken,
+  isOwnerSetupConfigured,
   listAllRoles,
   listAllUsersForAdmin,
   ownerAssignUserRole,
@@ -48,6 +48,7 @@ interface AuthenticatedRequest extends Request {
 }
 
 const authRateBuckets = new Map<string, { count: number; resetAt: number }>();
+const ownerSetupRateBuckets = new Map<string, { count: number; resetAt: number }>();
 
 function checkAuthRateLimit(ip: string): boolean {
   const now = Date.now();
@@ -58,6 +59,19 @@ function checkAuthRateLimit(ip: string): boolean {
     return true;
   }
   if (existing.count >= 35) return false;
+  existing.count += 1;
+  return true;
+}
+
+function checkOwnerSetupRateLimit(ip: string): boolean {
+  const now = Date.now();
+  const key = ip || 'unknown';
+  const existing = ownerSetupRateBuckets.get(key);
+  if (!existing || existing.resetAt <= now) {
+    ownerSetupRateBuckets.set(key, { count: 1, resetAt: now + 15 * 60 * 1000 });
+    return true;
+  }
+  if (existing.count >= 5) return false;
   existing.count += 1;
   return true;
 }
@@ -748,13 +762,8 @@ export async function createNoventraApp(options?: {
 
   const authJsonParser = express.json({ limit: '64kb' });
 
-  app.get('/api/auth/bootstrap-status', async (_req: Request, res: Response, next: NextFunction) => {
-    try {
-      const unclaimedAdmins = await getUnclaimedAdminUsernames();
-      res.json({ unclaimedAdmins });
-    } catch (err) {
-      next(err);
-    }
+  app.get('/api/auth/bootstrap-status', (_req: Request, res: Response) => {
+    res.json({ ok: true, ownerSetupAvailable: isOwnerSetupConfigured() });
   });
 
   app.get('/api/auth/me', async (req: Request, res: Response, next: NextFunction) => {
@@ -852,16 +861,17 @@ export async function createNoventraApp(options?: {
     authJsonParser,
     async (req: Request, res: Response, next: NextFunction) => {
       try {
-        if (!checkAuthRateLimit(req.ip || '')) {
-          res.status(429).json({ error: 'Too many attempts. Please wait a few minutes.' });
+        if (!checkOwnerSetupRateLimit(req.ip || '')) {
+          res.status(429).json({ error: 'Too many owner setup attempts. Please wait 15 minutes.' });
           return;
         }
-        const { username, password, rememberMe } = (req.body || {}) as {
+        const { username, setupKey, password, rememberMe } = (req.body || {}) as {
           username?: unknown;
+          setupKey?: unknown;
           password?: unknown;
           rememberMe?: unknown;
         };
-        const result = await claimAdminAccount(username, password);
+        const result = await claimAdminAccount(username, setupKey, password);
         if (!result.ok) {
           res.status(result.status).json({ error: result.error });
           return;
@@ -964,7 +974,7 @@ export async function createNoventraApp(options?: {
     '/api/admin/users',
     requireAuth,
     requireAdminOrOwner,
-    async (req: Request, res: Response, next: NextFunction) => {
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
       try {
         const q = typeof req.query.q === 'string' ? req.query.q : '';
         const rawStatus = typeof req.query.status === 'string' ? req.query.status : 'all';
@@ -972,7 +982,7 @@ export async function createNoventraApp(options?: {
           rawStatus === 'active' || rawStatus === 'suspended' || rawStatus === 'banned'
             ? rawStatus
             : 'all';
-        const data = await listAllUsersForAdmin(q, statusFilter);
+        const data = await listAllUsersForAdmin(q, statusFilter, req.authUser!);
         res.json(data);
       } catch (err) {
         next(err);
@@ -984,9 +994,13 @@ export async function createNoventraApp(options?: {
     '/api/admin/roles',
     requireAuth,
     requireAdminOrOwner,
-    async (_req: Request, res: Response, next: NextFunction) => {
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
       try {
-        const roles = await listAllRoles();
+        const allRoles = await listAllRoles();
+        const roles =
+          req.authUser?.role === OWNER_ROLE_ID
+            ? allRoles
+            : allRoles.filter((r) => r.id !== OWNER_ROLE_ID);
         res.json({ roles });
       } catch (err) {
         next(err);
@@ -1276,8 +1290,8 @@ export async function createNoventraApp(options?: {
     }
   });
 
-  // Block direct unauthenticated access to all games, apps, catalogs, and logos
-  const PROTECTED_PREFIXES = ['/games', '/apps', '/catalogs', '/logos'];
+  // Protect playable app/game HTML routes while keeping public catalogs and logos accessible
+  const PROTECTED_PREFIXES = ['/games', '/apps'];
   const AI_APP_PREFIXES = ['/apps/minimax-bot', '/apps/prompt-builder'];
   app.use(async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     let decodedPath = req.path || '/';
@@ -1288,6 +1302,19 @@ export async function createNoventraApp(options?: {
       return;
     }
     const normalizedPath = decodedPath.replace(/\\/g, '/').replace(/\/+/g, '/').toLowerCase();
+
+    // Public game catalog manifests and section catalogs/logos never require authentication
+    const isPublicCatalogRequest =
+      (req.method === 'GET' || req.method === 'HEAD') &&
+      (normalizedPath === '/games/catalog.json' ||
+        /^\/games\/[^/]+\/game\.json$/.test(normalizedPath) ||
+        normalizedPath.startsWith('/catalogs/') ||
+        normalizedPath.startsWith('/logos/'));
+    if (isPublicCatalogRequest) {
+      next();
+      return;
+    }
+
     const isProtected = PROTECTED_PREFIXES.some(
       (prefix) => normalizedPath === prefix || normalizedPath.startsWith(`${prefix}/`)
     );

@@ -57,6 +57,7 @@ import {
   logoutSession,
   registerSessionExpiredHandler,
   rememberSavedUsername,
+  removeSavedUsername,
   saveUserLastRoute,
 } from './utils/authApi';
 import {
@@ -134,11 +135,20 @@ function looksLikeWebUrl(input: string): string | null {
   return null;
 }
 
+const INITIAL_APP_BASE_URL =
+  typeof window !== 'undefined'
+    ? new URL(import.meta.env.BASE_URL || './', window.location.href).href
+    : './';
+
 function resolveAppUrl(rawUrl: string): string {
   if (!rawUrl || !rawUrl.startsWith('/') || rawUrl.startsWith('//')) return rawUrl;
+  const cleanPath = rawUrl.slice(1);
+  if (typeof window !== 'undefined') {
+    return new URL(cleanPath, INITIAL_APP_BASE_URL).toString();
+  }
   const base = import.meta.env.BASE_URL || './';
   const normalizedBase = base.endsWith('/') ? base : `${base}/`;
-  return `${normalizedBase}${rawUrl.slice(1)}`;
+  return `${normalizedBase}${cleanPath}`;
 }
 
 export default function App() {
@@ -274,18 +284,16 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!authUser && typeof window !== 'undefined' && window.location.pathname !== '/') {
-      window.history.replaceState(null, '', '/');
-    }
-  }, [authUser]);
-
-  useEffect(() => {
     let cancelled = false;
     fetchCurrentUser()
       .then(({ user, error: sessionErr }) => {
         if (cancelled) return;
         if (user) {
-          rememberSavedUsername(user.username);
+          if (user.role === 'owner') {
+            removeSavedUsername(user.username);
+          } else {
+            rememberSavedUsername(user.username);
+          }
           const restoredUrl = user.lastRoute || NEWTAB_URL;
           const restoredTab = createTab(restoredUrl);
           setTabs([restoredTab]);
@@ -468,8 +476,7 @@ export default function App() {
         const canAccessGames =
           authUser!.role === 'owner' || authUser!.permissions.includes('games');
         if (canAccessGames) {
-          const gameCatalogRes = await authFetch(resolveAppUrl('/games/catalog.json'));
-          if (gameCatalogRes.status === 401) return;
+          const gameCatalogRes = await fetch(resolveAppUrl('/games/catalog.json'));
           if (!gameCatalogRes.ok) throw new Error('Failed to load game catalog');
           const gameCatalog: { games: string[] } = await gameCatalogRes.json();
 
@@ -478,20 +485,31 @@ export default function App() {
             setSplashStatus('Loading games & artwork...');
           }
 
-          loadedGames = await Promise.all(
-            gameCatalog.games.map(async (jsonPath) => {
-              const r = await authFetch(resolveAppUrl(jsonPath));
+          const gameOutcomes = await Promise.allSettled(
+            (gameCatalog.games || []).map(async (jsonPath): Promise<GameEntry> => {
+              const r = await fetch(resolveAppUrl(jsonPath));
               if (!r.ok) throw new Error(`Failed to load ${jsonPath}`);
               const data: GameEntry = await r.json();
               return {
                 ...data,
                 iframeUrl: resolveAppUrl(data.iframeUrl),
                 thumbnailUrl: data.thumbnailUrl ? resolveAppUrl(data.thumbnailUrl) : undefined,
-                section: 'Games' as const,
+                section: 'Games',
                 jsonPath,
               };
             })
           );
+
+          loadedGames = gameOutcomes
+            .filter(
+              (result): result is PromiseFulfilledResult<GameEntry> =>
+                result.status === 'fulfilled'
+            )
+            .map((result) => result.value);
+
+          if ((gameCatalog.games || []).length > 0 && loadedGames.length === 0) {
+            throw new Error('Failed to load game catalog');
+          }
         }
 
         if (!cancelled) {
@@ -507,15 +525,19 @@ export default function App() {
         ];
         const sectionResults = await Promise.all(
           sectionFiles.map(async (path) => {
-            const r = await authFetch(resolveAppUrl(path));
-            if (!r.ok) return [];
-            const data: { items?: GameEntry[] } = await r.json();
-            return (data.items || []).map((item) => ({
-              ...item,
-              iframeUrl: resolveAppUrl(item.iframeUrl),
-              thumbnailUrl: item.thumbnailUrl ? resolveAppUrl(item.thumbnailUrl) : undefined,
-              jsonPath: path,
-            }));
+            try {
+              const r = await fetch(resolveAppUrl(path));
+              if (!r.ok) return [];
+              const data: { items?: GameEntry[] } = await r.json();
+              return (data.items || []).map((item) => ({
+                ...item,
+                iframeUrl: resolveAppUrl(item.iframeUrl),
+                thumbnailUrl: item.thumbnailUrl ? resolveAppUrl(item.thumbnailUrl) : undefined,
+                jsonPath: path,
+              }));
+            } catch {
+              return [];
+            }
           })
         );
 
@@ -622,7 +644,11 @@ export default function App() {
   };
 
   const handleAccountAuthenticated = (user: AuthUser) => {
-    rememberSavedUsername(user.username);
+    if (user.role === 'owner') {
+      removeSavedUsername(user.username);
+    } else {
+      rememberSavedUsername(user.username);
+    }
     const restoredUrl = user.lastRoute || NEWTAB_URL;
     const freshTab = createTab(restoredUrl);
     setTabs([freshTab]);
@@ -791,6 +817,10 @@ export default function App() {
     }
 
     if (raw.startsWith('noventra://')) {
+      if (raw.toLowerCase() === 'noventra://admin' && !hasConsoleAccess) {
+        navigateTab(activeTab.tabId, NEWTAB_URL);
+        return;
+      }
       navigateTab(activeTab.tabId, raw);
       return;
     }

@@ -169,8 +169,11 @@ async function apiRequest<T>(
   return data;
 }
 
-export async function fetchBootstrapStatus(): Promise<{ unclaimedAdmins: string[] }> {
-  return apiRequest<{ unclaimedAdmins: string[] }>('/api/auth/bootstrap-status');
+export async function fetchBootstrapStatus(): Promise<{
+  ok: boolean;
+  ownerSetupAvailable?: boolean;
+}> {
+  return apiRequest<{ ok: boolean; ownerSetupAvailable?: boolean }>('/api/auth/bootstrap-status');
 }
 
 export async function fetchCurrentUser(): Promise<{ user: AuthUser | null; error?: string }> {
@@ -272,6 +275,7 @@ export async function registerAccount(
 
 export async function claimAdminAccount(
   username: string,
+  setupKey: string,
   password: string,
   rememberMe: boolean
 ): Promise<AuthUser> {
@@ -279,7 +283,7 @@ export async function claimAdminAccount(
     '/api/auth/claim-admin',
     {
       method: 'POST',
-      body: { username, password, rememberMe },
+      body: { username, setupKey, password, rememberMe },
     }
   );
   if (data.sessionToken) setInMemorySessionToken(data.sessionToken);

@@ -484,6 +484,20 @@ function getEnvOwnerPassword(usernameLower: string): string | null {
   return null;
 }
 
+export function isOwnerSetupConfigured(): boolean {
+  return Boolean(process.env.OWNER_SETUP_KEY?.trim());
+}
+
+function verifyOwnerSetupKey(rawKey: unknown): boolean {
+  const expected = process.env.OWNER_SETUP_KEY?.trim();
+  if (!expected || typeof rawKey !== 'string') return false;
+  const provided = rawKey.trim();
+  if (!provided) return false;
+  const expectedDigest = crypto.createHash('sha256').update(expected, 'utf8').digest();
+  const providedDigest = crypto.createHash('sha256').update(provided, 'utf8').digest();
+  return crypto.timingSafeEqual(expectedDigest, providedDigest);
+}
+
 export function sanitizeHexColor(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   const trimmed = raw.trim();
@@ -790,18 +804,7 @@ export async function registerRegularUser(
   if (!pCheck.ok) return { ok: false, status: 400, error: pCheck.error };
 
   if (OWNER_USERNAMES.has(uCheck.lower)) {
-    const existingOwner = await client.execute({
-      sql: 'SELECT id FROM users WHERE username_lower = ?',
-      args: [uCheck.lower],
-    });
-    if (existingOwner.rows.length > 0 || getEnvOwnerPassword(uCheck.lower)) {
-      return { ok: false, status: 409, error: 'That username is already taken.' };
-    }
-    return {
-      ok: false,
-      status: 403,
-      error: 'Owner accounts must be initialized via the Owner Setup tab.',
-    };
+    return { ok: false, status: 409, error: 'That username is already taken.' };
   }
 
   const existing = await client.execute({
@@ -850,17 +853,37 @@ export async function registerRegularUser(
 
 export async function claimAdminAccount(
   usernameRaw: unknown,
+  setupKeyRaw: unknown,
   passwordRaw: unknown
 ): Promise<{ ok: true; user: PublicUser } | { ok: false; status: number; error: string }> {
   await ensureDbReady();
+  if (!isOwnerSetupConfigured()) {
+    return {
+      ok: false,
+      status: 403,
+      error: 'Owner Setup is disabled until OWNER_SETUP_KEY is configured on the server.',
+    };
+  }
+
+  if (!verifyOwnerSetupKey(setupKeyRaw)) {
+    return {
+      ok: false,
+      status: 403,
+      error: 'Invalid owner setup credentials.',
+    };
+  }
+
   const uCheck = validateUsername(usernameRaw);
   if (!uCheck.ok) return { ok: false, status: 400, error: uCheck.error };
+
+  const pCheck = validatePassword(passwordRaw);
+  if (!pCheck.ok) return { ok: false, status: 400, error: pCheck.error };
 
   if (!OWNER_USERNAMES.has(uCheck.lower)) {
     return {
       ok: false,
       status: 403,
-      error: 'Only designated owner usernames can be claimed here.',
+      error: 'Invalid owner setup credentials.',
     };
   }
 
@@ -871,9 +894,6 @@ export async function claimAdminAccount(
       error: 'This owner account is already configured via environment secrets.',
     };
   }
-
-  const pCheck = validatePassword(passwordRaw);
-  if (!pCheck.ok) return { ok: false, status: 400, error: pCheck.error };
 
   const existing = await client.execute({
     sql: 'SELECT id FROM users WHERE username_lower = ?',
@@ -1300,7 +1320,8 @@ export async function ownerAssignUserRole(
 
 export async function listAllUsersForAdmin(
   searchQuery = '',
-  statusFilter: 'all' | UserStatus = 'all'
+  statusFilter: 'all' | UserStatus = 'all',
+  actingUser?: PublicUser
 ): Promise<{
   users: PublicUser[];
   roles: RoleDefinition[];
@@ -1314,6 +1335,7 @@ export async function listAllUsersForAdmin(
   };
 }> {
   await ensureDbReady();
+  const callerIsOwner = actingUser?.role === OWNER_ROLE_ID;
   const rolesMap = await loadRolesMapInternal();
   const allRes = await client.execute(
     `SELECT ${USER_SELECT_COLS} FROM users ORDER BY created_at DESC`
@@ -1321,7 +1343,7 @@ export async function listAllUsersForAdmin(
   const allRows = allRes.rows.map(rowToDbUser);
 
   const summary = {
-    total: allRows.length,
+    total: 0,
     active: 0,
     suspended: 0,
     banned: 0,
@@ -1331,6 +1353,8 @@ export async function listAllUsersForAdmin(
 
   for (const r of allRows) {
     const pub = toPublicUser(r, rolesMap);
+    if (!callerIsOwner && pub.role === OWNER_ROLE_ID) continue;
+    summary.total++;
     if (pub.role === OWNER_ROLE_ID) summary.owners++;
     else if (pub.role === ADMIN_ROLE_ID) summary.admins++;
     if (pub.status === 'active') summary.active++;
@@ -1356,9 +1380,14 @@ export async function listAllUsersForAdmin(
 
   const users = rows
     .map((r) => toPublicUser(r, rolesMap))
+    .filter((u) => (callerIsOwner ? true : u.role !== OWNER_ROLE_ID))
     .filter((u) => (statusFilter === 'all' ? true : u.status === statusFilter));
 
-  return { users, roles: Array.from(rolesMap.values()), summary };
+  const roles = Array.from(rolesMap.values()).filter((r) =>
+    callerIsOwner ? true : r.id !== OWNER_ROLE_ID
+  );
+
+  return { users, roles, summary };
 }
 
 export async function adminUpdateUserStatus(
@@ -1593,6 +1622,10 @@ export async function resolveSavedProfiles(usernamesInput: unknown): Promise<Sav
       { username_lower: String(row.username_lower), role: String(row.role) },
       rolesMap
     );
+    // Never expose Owner accounts in public profile selection
+    if (roleDef.id === OWNER_ROLE_ID || OWNER_USERNAMES.has(String(row.username_lower))) {
+      continue;
+    }
     const rawStatus = String(row.status);
     const status: UserStatus =
       roleDef.id === OWNER_ROLE_ID

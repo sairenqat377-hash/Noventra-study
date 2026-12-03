@@ -17,7 +17,6 @@ import { AuthUser, SavedProfile } from '../types/auth';
 import {
   BACKEND_STATUS_MESSAGE,
   claimAdminAccount,
-  fetchBootstrapStatus,
   loadSavedUsernames,
   loginWithPassword,
   registerAccount,
@@ -133,8 +132,7 @@ export const AccountSelectScreen: React.FC<AccountSelectScreenProps> = ({
   const [selectedUsername, setSelectedUsername] = useState<string>('');
   const [panelMode, setPanelMode] = useState<PanelMode>('saved');
 
-  const [unclaimedAdmins, setUnclaimedAdmins] = useState<string[]>([]);
-  const [selectedAdmin, setSelectedAdmin] = useState<string>('');
+  const [setupKeyInput, setSetupKeyInput] = useState('');
 
   const [usernameInput, setUsernameInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
@@ -156,23 +154,16 @@ export const AccountSelectScreen: React.FC<AccountSelectScreenProps> = ({
       try {
         setProfilesLoading(true);
         const localUsernames = loadSavedUsernames();
-        const [resolved, bootstrap] = await Promise.all([
-          resolveSavedProfilesOnServer(localUsernames),
-          fetchBootstrapStatus().catch(() => ({ unclaimedAdmins: [] })),
-        ]);
+        const resolved = await resolveSavedProfilesOnServer(localUsernames);
         if (cancelled) return;
 
-        setSavedProfiles(resolved);
-        if (resolved.length > 0) {
-          setSelectedUsername(resolved[0].username);
+        const nonOwnerProfiles = resolved.filter((profile) => profile.role !== 'owner');
+        setSavedProfiles(nonOwnerProfiles);
+        if (nonOwnerProfiles.length > 0) {
+          setSelectedUsername(nonOwnerProfiles[0].username);
           setPanelMode('saved');
         } else {
           setPanelMode('manual-login');
-        }
-
-        setUnclaimedAdmins(bootstrap.unclaimedAdmins);
-        if (bootstrap.unclaimedAdmins.length > 0) {
-          setSelectedAdmin(bootstrap.unclaimedAdmins[0]);
         }
       } catch (err) {
         if (!cancelled) {
@@ -249,7 +240,9 @@ export const AccountSelectScreen: React.FC<AccountSelectScreenProps> = ({
           passwordInput,
           rememberMe
         );
-        if (rememberMe) {
+        if (user.role === 'owner') {
+          removeSavedUsername(user.username);
+        } else if (rememberMe) {
           rememberSavedUsername(user.username);
         }
         onAuthenticated(user);
@@ -274,7 +267,9 @@ export const AccountSelectScreen: React.FC<AccountSelectScreenProps> = ({
       try {
         setSubmitting(true);
         const user = await loginWithPassword(target, passwordInput, rememberMe);
-        if (rememberMe) {
+        if (user.role === 'owner') {
+          removeSavedUsername(user.username);
+        } else if (rememberMe) {
           rememberSavedUsername(user.username);
         }
         onAuthenticated(user);
@@ -303,7 +298,9 @@ export const AccountSelectScreen: React.FC<AccountSelectScreenProps> = ({
       try {
         setSubmitting(true);
         const user = await registerAccount(target, passwordInput, rememberMe);
-        if (rememberMe) {
+        if (user.role === 'owner') {
+          removeSavedUsername(user.username);
+        } else if (rememberMe) {
           rememberSavedUsername(user.username);
         }
         onAuthenticated(user);
@@ -316,8 +313,14 @@ export const AccountSelectScreen: React.FC<AccountSelectScreenProps> = ({
     }
 
     if (panelMode === 'claim-admin') {
-      if (!selectedAdmin) {
-        setError('Select an owner username.');
+      const target = usernameInput.trim();
+      const key = setupKeyInput.trim();
+      if (!target) {
+        setError('Enter your Owner username.');
+        return;
+      }
+      if (!key) {
+        setError('Enter the Owner setup key.');
         return;
       }
       if (passwordInput.length < 8) {
@@ -330,10 +333,8 @@ export const AccountSelectScreen: React.FC<AccountSelectScreenProps> = ({
       }
       try {
         setSubmitting(true);
-        const user = await claimAdminAccount(selectedAdmin, passwordInput, rememberMe);
-        if (rememberMe) {
-          rememberSavedUsername(user.username);
-        }
+        const user = await claimAdminAccount(target, key, passwordInput, rememberMe);
+        removeSavedUsername(user.username);
         onAuthenticated(user);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Could not initialize owner account.');
@@ -401,6 +402,7 @@ export const AccountSelectScreen: React.FC<AccountSelectScreenProps> = ({
                 onClick={() => {
                   setPanelMode(panelMode === 'create' ? (savedProfiles.length > 0 ? 'saved' : 'manual-login') : 'create');
                   setUsernameInput('');
+                  setSetupKeyInput('');
                   setPasswordInput('');
                   setConfirmPasswordInput('');
                   setError(null);
@@ -414,26 +416,6 @@ export const AccountSelectScreen: React.FC<AccountSelectScreenProps> = ({
                 <UserPlus className="h-4 w-4 shrink-0" />
                 <span>CREATE NEW ACCOUNT</span>
               </button>
-
-              {unclaimedAdmins.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPanelMode('claim-admin');
-                    setPasswordInput('');
-                    setConfirmPasswordInput('');
-                    setError(null);
-                  }}
-                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2.5 text-xs font-semibold transition-colors whitespace-nowrap ${
-                    panelMode === 'claim-admin'
-                      ? 'border-yellow-500 bg-yellow-400 text-[#1A1205]'
-                      : 'border-[#DDD6FE] bg-[#FAF5FF] text-[#4C1D95] hover:bg-[#F3E8FF] dark:border-[#3E2A6E] dark:bg-[#140D24] dark:text-[#E9D5FF] dark:hover:bg-[#261942]'
-                  }`}
-                >
-                  <Crown className="h-4 w-4 shrink-0 text-yellow-500 dark:text-yellow-400" />
-                  <span>Owner Setup</span>
-                </button>
-              )}
             </div>
 
             <button
@@ -689,22 +671,52 @@ export const AccountSelectScreen: React.FC<AccountSelectScreenProps> = ({
               )}
 
               {panelMode === 'claim-admin' && (
-                <div>
-                  <div className="mb-2 text-xs font-bold text-yellow-600 dark:text-yellow-400">
-                    Initialize Authorized OWNER Account
+                <div className="space-y-3">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-yellow-600 dark:text-yellow-400">
+                    <Crown className="h-3.5 w-3.5 shrink-0" />
+                    <span>Private Owner Setup</span>
                   </div>
-                  <select
-                    value={selectedAdmin}
-                    onChange={(e) => setSelectedAdmin(e.target.value)}
-                    aria-label="Select owner username"
-                    className="h-10 w-full rounded-xl border border-[#DDD6FE] bg-[#FAF5FF] px-3 text-sm font-semibold outline-none focus:border-[#7C3AED] dark:border-[#3E2A6E] dark:bg-[#120B21] dark:text-white"
-                  >
-                    {unclaimedAdmins.map((ownerName) => (
-                      <option key={ownerName} value={ownerName}>
-                        {ownerName}
-                      </option>
-                    ))}
-                  </select>
+                  <div>
+                    <label
+                      htmlFor="select-owner-username"
+                      className="mb-1.5 block text-xs font-semibold text-[#4C1D95] dark:text-[#DDD6FE]"
+                    >
+                      Owner Username
+                    </label>
+                    <div className="relative">
+                      <User className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-yellow-600 dark:text-yellow-400" />
+                      <input
+                        id="select-owner-username"
+                        type="text"
+                        autoFocus
+                        autoComplete="off"
+                        value={usernameInput}
+                        onChange={(e) => setUsernameInput(e.target.value)}
+                        placeholder="Enter owner username manually"
+                        className="h-10 w-full rounded-xl border border-[#DDD6FE] bg-[#FAF5FF] pr-3 pl-9 text-sm outline-none focus:border-yellow-500 dark:border-[#3E2A6E] dark:bg-[#120B21] dark:text-white"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="select-owner-setup-key"
+                      className="mb-1.5 block text-xs font-semibold text-[#4C1D95] dark:text-[#DDD6FE]"
+                    >
+                      Owner Setup Key
+                    </label>
+                    <div className="relative">
+                      <Lock className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-yellow-600 dark:text-yellow-400" />
+                      <input
+                        id="select-owner-setup-key"
+                        type="password"
+                        autoComplete="off"
+                        value={setupKeyInput}
+                        onChange={(e) => setSetupKeyInput(e.target.value)}
+                        placeholder="Enter server OWNER_SETUP_KEY"
+                        className="h-10 w-full rounded-xl border border-[#DDD6FE] bg-[#FAF5FF] pr-3 pl-9 text-sm outline-none focus:border-yellow-500 dark:border-[#3E2A6E] dark:bg-[#120B21] dark:text-white"
+                      />
+                    </div>
+                  </div>
                 </div>
               )}
 
@@ -789,7 +801,11 @@ export const AccountSelectScreen: React.FC<AccountSelectScreenProps> = ({
                     onChange={(e) => setRememberMe(e.target.checked)}
                     className="h-4 w-4 rounded border-[#C4B5FD] text-[#7C3AED] focus:ring-[#7C3AED]"
                   />
-                  <span>Remember me & save account on this device</span>
+                  <span>
+                    {panelMode === 'claim-admin'
+                      ? 'Keep me signed in on this browser'
+                      : 'Remember me & save account on this device'}
+                  </span>
                 </label>
 
                 <button
@@ -814,8 +830,23 @@ export const AccountSelectScreen: React.FC<AccountSelectScreenProps> = ({
         </div>
       </motion.div>
 
-      <div className="relative z-10 text-xs text-[#6B5B8A] dark:text-[#A78BFA]">
-        Made by Mohamad(XR7X)
+      <div className="relative z-10 flex items-center gap-3 text-xs text-[#6B5B8A] dark:text-[#A78BFA]">
+        <span>Made by Mohamad(XR7X)</span>
+        <span aria-hidden="true">·</span>
+        <button
+          type="button"
+          onClick={() => {
+            setPanelMode('claim-admin');
+            setUsernameInput('');
+            setSetupKeyInput('');
+            setPasswordInput('');
+            setConfirmPasswordInput('');
+            setError(null);
+          }}
+          className="text-[#6B5B8A] underline-offset-4 hover:text-[#4C1D95] hover:underline dark:text-[#A78BFA] dark:hover:text-[#E9D5FF]"
+        >
+          Owner Setup
+        </button>
       </div>
     </div>
   );

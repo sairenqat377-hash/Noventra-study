@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
+  Crown,
   ArrowRight,
   Eye,
   EyeOff,
   Lock,
   Moon,
-  ShieldCheck,
   Sun,
   User,
   UserPlus,
@@ -14,6 +15,7 @@ import {
 import { AnimatePresence, motion } from 'motion/react';
 import { AuthUser, SavedProfile } from '../types/auth';
 import {
+  BACKEND_STATUS_MESSAGE,
   claimAdminAccount,
   fetchBootstrapStatus,
   loadSavedUsernames,
@@ -34,25 +36,80 @@ interface AccountSelectScreenProps {
 
 type PanelMode = 'saved' | 'create' | 'manual-login' | 'claim-admin';
 
+export function sanitizeUiHexColor(color?: string): string {
+  if (typeof color === 'string' && /^#[0-9A-Fa-f]{6}$/.test(color.trim())) {
+    return color.trim().toUpperCase();
+  }
+  return '#10B981';
+}
+
+export function getRoleDisplayProps(role: string, roleName?: string, roleColor?: string) {
+  if (role === 'owner') {
+    return {
+      label: 'OWNER',
+      isOwner: true,
+      isAdmin: false,
+      hex: '#EAB308',
+      textClass: 'text-yellow-500 dark:text-yellow-400',
+    };
+  }
+  if (role === 'admin') {
+    return {
+      label: 'ADMIN',
+      isOwner: false,
+      isAdmin: true,
+      hex: '#DC2626',
+      textClass: 'text-red-600 dark:text-red-400',
+    };
+  }
+  return {
+    label: (roleName || 'MEMBER').trim(),
+    isOwner: false,
+    isAdmin: false,
+    hex: sanitizeUiHexColor(roleColor),
+    textClass: '',
+  };
+}
+
+export const BackendStatusMessageBox: React.FC = () => (
+  <div
+    role="status"
+    className="flex items-start gap-3 rounded-xl border border-yellow-400/50 bg-yellow-50/90 px-4 py-3 text-xs leading-relaxed text-[#2E1065] shadow-xs dark:border-yellow-500/40 dark:bg-[#241B0D]/90 dark:text-[#FEF9C3]"
+  >
+    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-yellow-500 dark:text-yellow-400" />
+    <p>
+      Noventra is currently experiencing an issue with its backend URL (VITE_API_URL). The{' '}
+      <span className="rounded bg-yellow-400/25 px-1.5 py-0.5 font-extrabold uppercase tracking-wide text-yellow-700 dark:bg-yellow-400/20 dark:text-yellow-300">
+        OWNER
+      </span>
+      ,{' '}
+      <span className="rounded bg-yellow-400/25 px-1.5 py-0.5 font-extrabold uppercase tracking-wide text-yellow-700 dark:bg-yellow-400/20 dark:text-yellow-300">
+        MOHAMAD
+      </span>
+      , is working to resolve the issue. We expect it to be fixed soon. Thank you for your
+      patience!
+    </p>
+  </div>
+);
+
 export const RankUsernameStack: React.FC<{
-  role: 'admin' | 'user';
+  role: string;
+  roleName?: string;
+  roleColor?: string;
   username: string;
   align?: 'center' | 'left';
   size?: 'sm' | 'md';
-}> = ({ role, username, align = 'center', size = 'md' }) => {
-  const isAdmin = role === 'admin';
+}> = ({ role, roleName, roleColor, username, align = 'center', size = 'md' }) => {
+  const visual = getRoleDisplayProps(role, roleName, roleColor);
   return (
     <div className={align === 'center' ? 'text-center' : 'text-left'}>
       <div
         className={`font-bold uppercase tracking-wider ${
           size === 'sm' ? 'text-[10px]' : 'text-[11px]'
-        } ${
-          isAdmin
-            ? 'text-red-600 dark:text-red-400'
-            : 'text-emerald-600 dark:text-emerald-400'
-        }`}
+        } ${visual.textClass}`}
+        style={visual.textClass ? undefined : { color: visual.hex }}
       >
-        {isAdmin ? 'ADMIN' : 'MEMBER'}
+        {visual.label}
       </div>
       <div
         className={`mt-0.5 truncate font-semibold text-[#1E1033] dark:text-white ${
@@ -117,10 +174,13 @@ export const AccountSelectScreen: React.FC<AccountSelectScreenProps> = ({
         if (bootstrap.unclaimedAdmins.length > 0) {
           setSelectedAdmin(bootstrap.unclaimedAdmins[0]);
         }
-      } catch {
+      } catch (err) {
         if (!cancelled) {
           setSavedProfiles([]);
           setPanelMode('manual-login');
+          if (err instanceof Error && err.message === BACKEND_STATUS_MESSAGE) {
+            setError(BACKEND_STATUS_MESSAGE);
+          }
         }
       } finally {
         if (!cancelled) setProfilesLoading(false);
@@ -257,7 +317,7 @@ export const AccountSelectScreen: React.FC<AccountSelectScreenProps> = ({
 
     if (panelMode === 'claim-admin') {
       if (!selectedAdmin) {
-        setError('Select an administrator username.');
+        setError('Select an owner username.');
         return;
       }
       if (passwordInput.length < 8) {
@@ -276,7 +336,7 @@ export const AccountSelectScreen: React.FC<AccountSelectScreenProps> = ({
         }
         onAuthenticated(user);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Could not initialize admin account.');
+        setError(err instanceof Error ? err.message : 'Could not initialize owner account.');
       } finally {
         setSubmitting(false);
       }
@@ -333,7 +393,7 @@ export const AccountSelectScreen: React.FC<AccountSelectScreenProps> = ({
         </div>
 
         <div className="mt-7 rounded-3xl border border-[#DDD6FE] bg-white/95 p-6 shadow-[0_20px_60px_rgba(76,29,149,0.14)] backdrop-blur-xl sm:p-8 dark:border-[#3A2863] dark:bg-[#1B1230]/95 dark:shadow-[0_24px_70px_rgba(0,0,0,0.55)]">
-          {/* SECTION 1: Create New Account (Exact Required Order: 1st) */}
+          {/* SECTION 1: Create New Account */}
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EDE9FE] pb-5 dark:border-[#2E1F50]">
             <div className="flex items-center gap-3">
               <button
@@ -366,12 +426,12 @@ export const AccountSelectScreen: React.FC<AccountSelectScreenProps> = ({
                   }}
                   className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                     panelMode === 'claim-admin'
-                      ? 'border-red-500 bg-red-600 text-white'
+                      ? 'border-yellow-500 bg-yellow-400 text-[#1A1205]'
                       : 'border-[#DDD6FE] bg-[#FAF5FF] text-[#4C1D95] hover:bg-[#F3E8FF] dark:border-[#3E2A6E] dark:bg-[#140D24] dark:text-[#E9D5FF] dark:hover:bg-[#261942]'
                   }`}
                 >
-                  <ShieldCheck className="h-4 w-4 shrink-0" />
-                  <span>Admin Setup</span>
+                  <Crown className="h-4 w-4 shrink-0 text-yellow-500 dark:text-yellow-400" />
+                  <span>Owner Setup</span>
                 </button>
               )}
             </div>
@@ -394,7 +454,7 @@ export const AccountSelectScreen: React.FC<AccountSelectScreenProps> = ({
             </button>
           </div>
 
-          {/* SECTION 2: Saved Accounts (Exact Required Order: 2nd, directly below Create New Account) */}
+          {/* SECTION 2: Saved Accounts */}
           <div className="mt-5">
             <div className="flex items-center justify-between">
               <h2 className="text-xs font-semibold tracking-wide text-[#5B4B7A] uppercase dark:text-[#C4B5FD]">
@@ -421,7 +481,11 @@ export const AccountSelectScreen: React.FC<AccountSelectScreenProps> = ({
                   const isSelected =
                     panelMode === 'saved' &&
                     selectedUsername.toLowerCase() === profile.username.toLowerCase();
-                  const isAdmin = profile.role === 'admin';
+                  const visual = getRoleDisplayProps(
+                    profile.role,
+                    profile.roleName,
+                    profile.roleColor
+                  );
                   const initials = profile.username.slice(0, 2).toUpperCase();
 
                   return (
@@ -454,10 +518,17 @@ export const AccountSelectScreen: React.FC<AccountSelectScreenProps> = ({
                           <div
                             aria-hidden="true"
                             className={`absolute inset-0 rounded-full blur-md transition-opacity ${
-                              isAdmin
-                                ? 'bg-red-500/30 dark:bg-red-500/35'
-                                : 'bg-emerald-500/30 dark:bg-emerald-500/35'
+                              visual.isOwner
+                                ? 'bg-yellow-400/35 dark:bg-yellow-400/40'
+                                : visual.isAdmin
+                                  ? 'bg-red-500/30 dark:bg-red-500/35'
+                                  : ''
                             }`}
+                            style={
+                              visual.isOwner || visual.isAdmin
+                                ? undefined
+                                : { backgroundColor: `${visual.hex}4D` }
+                            }
                           />
                         )}
 
@@ -469,10 +540,17 @@ export const AccountSelectScreen: React.FC<AccountSelectScreenProps> = ({
                             animate={{ rotate: 360 }}
                             transition={{ repeat: Infinity, duration: 5.5, ease: 'linear' }}
                             className={`absolute inset-0 h-full w-full ${
-                              isAdmin
-                                ? 'text-red-500 dark:text-red-400'
-                                : 'text-emerald-500 dark:text-emerald-400'
+                              visual.isOwner
+                                ? 'text-yellow-500 dark:text-yellow-400'
+                                : visual.isAdmin
+                                  ? 'text-red-500 dark:text-red-400'
+                                  : ''
                             }`}
+                            style={
+                              visual.isOwner || visual.isAdmin
+                                ? undefined
+                                : { color: visual.hex }
+                            }
                           >
                             <circle
                               cx="60"
@@ -491,11 +569,18 @@ export const AccountSelectScreen: React.FC<AccountSelectScreenProps> = ({
                         <div
                           className={`relative flex h-20 w-20 items-center justify-center rounded-full border-2 text-xl font-bold tracking-tight transition-all sm:h-22 sm:w-22 ${
                             isSelected
-                              ? isAdmin
-                                ? 'border-red-500 bg-gradient-to-br from-[#2B1228] to-[#581C87] text-white shadow-lg dark:border-red-400'
-                                : 'border-emerald-500 bg-gradient-to-br from-[#19283A] to-[#5B21B6] text-white shadow-lg dark:border-emerald-400'
+                              ? visual.isOwner
+                                ? 'border-yellow-500 bg-gradient-to-br from-[#2B220B] to-[#581C87] text-yellow-200 shadow-lg dark:border-yellow-400'
+                                : visual.isAdmin
+                                  ? 'border-red-500 bg-gradient-to-br from-[#2B1228] to-[#581C87] text-white shadow-lg dark:border-red-400'
+                                  : 'bg-gradient-to-br from-[#19283A] to-[#5B21B6] text-white shadow-lg'
                               : 'border-[#DDD6FE] bg-[#F3E8FF] text-[#4C1D95] group-hover:border-[#8B5CF6] dark:border-[#3E2A6E] dark:bg-[#251942] dark:text-[#E9D5FF]'
                           }`}
+                          style={
+                            isSelected && !visual.isOwner && !visual.isAdmin
+                              ? { borderColor: visual.hex }
+                              : undefined
+                          }
                         >
                           {initials}
                         </div>
@@ -505,6 +590,8 @@ export const AccountSelectScreen: React.FC<AccountSelectScreenProps> = ({
                       <div className="mt-2.5 w-full px-1">
                         <RankUsernameStack
                           role={profile.role}
+                          roleName={profile.roleName}
+                          roleColor={profile.roleColor}
                           username={profile.username}
                           align="center"
                         />
@@ -521,7 +608,7 @@ export const AccountSelectScreen: React.FC<AccountSelectScreenProps> = ({
             )}
           </div>
 
-          {/* Auth Action Form (Login for selected saved account, Manual Sign In, Create Account, or Admin Setup) */}
+          {/* Auth Action Form */}
           <AnimatePresence mode="wait">
             <motion.form
               key={`${panelMode}-${selectedProfile?.username || ''}`}
@@ -536,6 +623,8 @@ export const AccountSelectScreen: React.FC<AccountSelectScreenProps> = ({
                 <div className="flex items-center justify-between gap-3 rounded-2xl bg-[#FAF5FF] px-4 py-3 dark:bg-[#140D24]">
                   <RankUsernameStack
                     role={selectedProfile.role}
+                    roleName={selectedProfile.roleName}
+                    roleColor={selectedProfile.roleColor}
                     username={selectedProfile.username}
                     align="left"
                   />
@@ -601,32 +690,35 @@ export const AccountSelectScreen: React.FC<AccountSelectScreenProps> = ({
 
               {panelMode === 'claim-admin' && (
                 <div>
-                  <div className="mb-2 text-xs font-bold text-red-600 dark:text-red-400">
-                    Initialize Authorized Administrator Account
+                  <div className="mb-2 text-xs font-bold text-yellow-600 dark:text-yellow-400">
+                    Initialize Authorized OWNER Account
                   </div>
                   <select
                     value={selectedAdmin}
                     onChange={(e) => setSelectedAdmin(e.target.value)}
-                    aria-label="Select administrator username"
+                    aria-label="Select owner username"
                     className="h-10 w-full rounded-xl border border-[#DDD6FE] bg-[#FAF5FF] px-3 text-sm font-semibold outline-none focus:border-[#7C3AED] dark:border-[#3E2A6E] dark:bg-[#120B21] dark:text-white"
                   >
-                    {unclaimedAdmins.map((admin) => (
-                      <option key={admin} value={admin}>
-                        {admin}
+                    {unclaimedAdmins.map((ownerName) => (
+                      <option key={ownerName} value={ownerName}>
+                        {ownerName}
                       </option>
                     ))}
                   </select>
                 </div>
               )}
 
-              {error && (
-                <div
-                  role="alert"
-                  className="rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-3.5 py-2.5 text-xs font-medium text-[#991B1B] dark:border-[#7F1D1D] dark:bg-[#2A1215] dark:text-[#FCA5A5]"
-                >
-                  {error}
-                </div>
-              )}
+              {error &&
+                (error === BACKEND_STATUS_MESSAGE ? (
+                  <BackendStatusMessageBox />
+                ) : (
+                  <div
+                    role="alert"
+                    className="rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] px-3.5 py-2.5 text-xs font-medium text-[#991B1B] dark:border-[#7F1D1D] dark:bg-[#2A1215] dark:text-[#FCA5A5]"
+                  >
+                    {error}
+                  </div>
+                ))}
 
               <div>
                 <label
@@ -711,7 +803,7 @@ export const AccountSelectScreen: React.FC<AccountSelectScreenProps> = ({
                       : panelMode === 'create'
                         ? 'Create Account & Enter'
                         : panelMode === 'claim-admin'
-                          ? 'Activate Admin & Enter'
+                          ? 'Activate Owner & Enter'
                           : 'Enter Noventra'}
                   </span>
                   <ArrowRight className="h-4 w-4" />

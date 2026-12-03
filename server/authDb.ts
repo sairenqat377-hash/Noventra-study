@@ -3,9 +3,20 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-export type UserRole = 'admin' | 'user';
+export type UserRole = string;
 export type UserStatus = 'active' | 'suspended' | 'banned';
 export type UserPermission = 'games' | 'apps' | 'ai' | 'unblocker' | 'custom_links';
+
+export const OWNER_ROLE_ID = 'owner';
+export const ADMIN_ROLE_ID = 'admin';
+export const USER_ROLE_ID = 'user';
+
+export const OWNER_ROLE_NAME = 'OWNER';
+export const OWNER_ROLE_COLOR = '#EAB308';
+export const ADMIN_ROLE_NAME = 'ADMIN';
+export const ADMIN_ROLE_COLOR = '#DC2626';
+export const USER_ROLE_NAME = 'MEMBER';
+export const USER_ROLE_COLOR = '#10B981';
 
 export const ALL_PERMISSIONS: readonly UserPermission[] = [
   'games',
@@ -23,13 +34,26 @@ export const DEFAULT_USER_PERMISSIONS: UserPermission[] = [
   'custom_links',
 ];
 
-// Strictly only these two accounts can EVER hold administrator privileges.
-export const ADMIN_USERNAMES = new Set<string>(['sairenqat377', 'mohamadqatlish']);
+// Designated founding Owner accounts that always hold OWNER authority.
+export const OWNER_USERNAMES = new Set<string>(['sairenqat377', 'mohamadqatlish']);
+export const ADMIN_USERNAMES = OWNER_USERNAMES;
+
+export interface RoleDefinition {
+  id: string;
+  name: string;
+  color: string;
+  permissions: UserPermission[];
+  isSystem: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
 
 export interface PublicUser {
   id: string;
   username: string;
   role: UserRole;
+  roleName: string;
+  roleColor: string;
   status: UserStatus;
   permissions: UserPermission[];
   lastRoute: string | null;
@@ -111,6 +135,151 @@ if ((process.env.NODE_ENV === 'production' || process.env.VERCEL === '1') && !is
 
 let initPromise: Promise<void> | null = null;
 
+async function ensureRolesSeeded(): Promise<void> {
+  const now = new Date().toISOString();
+  const defaults: Array<{
+    id: string;
+    name: string;
+    color: string;
+    permissions: UserPermission[];
+  }> = [
+    {
+      id: OWNER_ROLE_ID,
+      name: OWNER_ROLE_NAME,
+      color: OWNER_ROLE_COLOR,
+      permissions: [...ALL_PERMISSIONS],
+    },
+    {
+      id: ADMIN_ROLE_ID,
+      name: ADMIN_ROLE_NAME,
+      color: ADMIN_ROLE_COLOR,
+      permissions: [...ALL_PERMISSIONS],
+    },
+    {
+      id: USER_ROLE_ID,
+      name: USER_ROLE_NAME,
+      color: USER_ROLE_COLOR,
+      permissions: [...DEFAULT_USER_PERMISSIONS],
+    },
+  ];
+
+  for (const role of defaults) {
+    await client.execute({
+      sql: `INSERT OR IGNORE INTO roles (id, name, color, permissions, is_system, created_at, updated_at)
+            VALUES (?, ?, ?, ?, 1, ?, ?)`,
+      args: [role.id, role.name, role.color, JSON.stringify(role.permissions), now, now],
+    });
+  }
+
+  // Enforce immutable branding & full access for OWNER and red color for ADMIN
+  await client.execute({
+    sql: `UPDATE roles SET name = ?, color = ?, permissions = ?, is_system = 1 WHERE id = ?`,
+    args: [OWNER_ROLE_NAME, OWNER_ROLE_COLOR, JSON.stringify(ALL_PERMISSIONS), OWNER_ROLE_ID],
+  });
+  await client.execute({
+    sql: `UPDATE roles SET name = ?, color = ?, is_system = 1 WHERE id = ?`,
+    args: [ADMIN_ROLE_NAME, ADMIN_ROLE_COLOR, ADMIN_ROLE_ID],
+  });
+}
+
+async function migrateUsersTableIfNeeded(): Promise<void> {
+  const tableInfo = await client.execute(
+    "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'"
+  );
+  const existingSql = tableInfo.rows[0]?.sql ? String(tableInfo.rows[0].sql) : '';
+
+  if (!existingSql) {
+    await client.execute(`
+      CREATE TABLE IF NOT EXISTS users (
+        id TEXT PRIMARY KEY,
+        username TEXT NOT NULL,
+        username_lower TEXT NOT NULL UNIQUE,
+        password_hash TEXT NOT NULL,
+        role TEXT NOT NULL DEFAULT 'user',
+        status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'suspended', 'banned')),
+        permissions TEXT NOT NULL DEFAULT '["games","apps","ai","unblocker","custom_links"]',
+        last_route TEXT DEFAULT 'noventra://newtab',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        last_login_at TEXT
+      );
+    `);
+    return;
+  }
+
+  try {
+    await client.execute(`ALTER TABLE users ADD COLUMN last_route TEXT DEFAULT 'noventra://newtab';`);
+  } catch {
+    // Column already exists
+  }
+
+  // Remove legacy CHECK (role IN ('admin', 'user')) constraint so custom roles and 'owner' are allowed
+  if (/check\s*\(\s*role\s+in/i.test(existingSql)) {
+    await client.execute('PRAGMA foreign_keys = OFF;');
+    try {
+      await client.execute('DROP TABLE IF EXISTS users_migrated;');
+      await client.execute(`
+        CREATE TABLE users_migrated (
+          id TEXT PRIMARY KEY,
+          username TEXT NOT NULL,
+          username_lower TEXT NOT NULL UNIQUE,
+          password_hash TEXT NOT NULL,
+          role TEXT NOT NULL DEFAULT 'user',
+          status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'suspended', 'banned')),
+          permissions TEXT NOT NULL DEFAULT '["games","apps","ai","unblocker","custom_links"]',
+          last_route TEXT DEFAULT 'noventra://newtab',
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          last_login_at TEXT
+        );
+      `);
+      await client.execute(`
+        INSERT INTO users_migrated (
+          id, username, username_lower, password_hash, role, status, permissions, last_route, created_at, updated_at, last_login_at
+        )
+        SELECT
+          id, username, username_lower, password_hash, role, status, permissions, last_route, created_at, updated_at, last_login_at
+        FROM users;
+      `);
+      await client.execute('DROP TABLE users;');
+      await client.execute('ALTER TABLE users_migrated RENAME TO users;');
+    } finally {
+      await client.execute('PRAGMA foreign_keys = ON;');
+    }
+  }
+}
+
+async function runOwnerRoleMigrationIfNeeded(): Promise<void> {
+  const meta = await client.execute({
+    sql: 'SELECT value FROM app_meta WHERE key = ?',
+    args: ['owner_role_migration_v1'],
+  });
+  const done = meta.rows[0]?.value === 'done';
+  const now = new Date().toISOString();
+
+  if (!done) {
+    // Migrate ALL existing ADMIN accounts to OWNER as requested
+    await client.execute({
+      sql: `UPDATE users
+            SET role = ?, status = 'active', permissions = ?, updated_at = ?
+            WHERE role = 'admin' OR username_lower IN ('sairenqat377', 'mohamadqatlish')`,
+      args: [OWNER_ROLE_ID, JSON.stringify(ALL_PERMISSIONS), now],
+    });
+    await client.execute({
+      sql: `INSERT OR REPLACE INTO app_meta (key, value) VALUES ('owner_role_migration_v1', 'done')`,
+      args: [],
+    });
+  } else {
+    // Always ensure designated owner accounts keep OWNER status
+    await client.execute({
+      sql: `UPDATE users
+            SET role = ?, status = 'active', permissions = ?
+            WHERE username_lower IN ('sairenqat377', 'mohamadqatlish') AND role != ?`,
+      args: [OWNER_ROLE_ID, JSON.stringify(ALL_PERMISSIONS), OWNER_ROLE_ID],
+    });
+  }
+}
+
 async function initializeDatabase(): Promise<void> {
   if (!isPersistentRemote) {
     await client.execute('PRAGMA journal_mode = WAL;');
@@ -120,20 +289,26 @@ async function initializeDatabase(): Promise<void> {
   await client.execute('PRAGMA foreign_keys = ON;');
 
   await client.execute(`
-    CREATE TABLE IF NOT EXISTS users (
-      id TEXT PRIMARY KEY,
-      username TEXT NOT NULL,
-      username_lower TEXT NOT NULL UNIQUE,
-      password_hash TEXT NOT NULL,
-      role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('admin', 'user')),
-      status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'suspended', 'banned')),
-      permissions TEXT NOT NULL DEFAULT '["games","apps","ai","unblocker","custom_links"]',
-      last_route TEXT DEFAULT 'noventra://newtab',
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL,
-      last_login_at TEXT
+    CREATE TABLE IF NOT EXISTS app_meta (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL
     );
   `);
+
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS roles (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      color TEXT NOT NULL,
+      permissions TEXT NOT NULL,
+      is_system INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+  `);
+
+  await ensureRolesSeeded();
+  await migrateUsersTableIfNeeded();
 
   await client.execute(`
     CREATE TABLE IF NOT EXISTS sessions (
@@ -150,13 +325,8 @@ async function initializeDatabase(): Promise<void> {
   await client.execute('CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id);');
   await client.execute('CREATE INDEX IF NOT EXISTS idx_sessions_expires_at ON sessions(expires_at);');
 
-  try {
-    await client.execute(`ALTER TABLE users ADD COLUMN last_route TEXT DEFAULT 'noventra://newtab';`);
-  } catch {
-    // Column already exists
-  }
-
-  await syncEnvConfiguredAdminsInternal();
+  await runOwnerRoleMigrationIfNeeded();
+  await syncEnvConfiguredOwnersInternal();
 }
 
 export function ensureDbReady(): Promise<void> {
@@ -206,6 +376,67 @@ function rowToDbUser(row: Row): DbUserRow {
   };
 }
 
+function parseRolePermissionsJson(raw: unknown): UserPermission[] {
+  try {
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    if (!Array.isArray(parsed)) return [...DEFAULT_USER_PERMISSIONS];
+    const allowed = new Set<UserPermission>(ALL_PERMISSIONS);
+    const cleaned = parsed.filter(
+      (item): item is UserPermission => typeof item === 'string' && allowed.has(item as UserPermission)
+    );
+    return Array.from(new Set(cleaned));
+  } catch {
+    return [...DEFAULT_USER_PERMISSIONS];
+  }
+}
+
+function rowToRoleDefinition(row: Row): RoleDefinition {
+  const id = String(row.id);
+  if (id === OWNER_ROLE_ID) {
+    return {
+      id,
+      name: OWNER_ROLE_NAME,
+      color: OWNER_ROLE_COLOR,
+      permissions: [...ALL_PERMISSIONS],
+      isSystem: true,
+      createdAt: String(row.created_at),
+      updatedAt: String(row.updated_at),
+    };
+  }
+  if (id === ADMIN_ROLE_ID) {
+    return {
+      id,
+      name: ADMIN_ROLE_NAME,
+      color: ADMIN_ROLE_COLOR,
+      permissions: parseRolePermissionsJson(row.permissions),
+      isSystem: true,
+      createdAt: String(row.created_at),
+      updatedAt: String(row.updated_at),
+    };
+  }
+  return {
+    id,
+    name: String(row.name),
+    color: sanitizeHexColor(row.color) || USER_ROLE_COLOR,
+    permissions: parseRolePermissionsJson(row.permissions),
+    isSystem: Number(row.is_system) === 1,
+    createdAt: String(row.created_at),
+    updatedAt: String(row.updated_at),
+  };
+}
+
+async function loadRolesMapInternal(): Promise<Map<string, RoleDefinition>> {
+  const res = await client.execute(
+    'SELECT id, name, color, permissions, is_system, created_at, updated_at FROM roles ORDER BY is_system DESC, created_at ASC'
+  );
+  const map = new Map<string, RoleDefinition>();
+  for (const row of res.rows) {
+    const def = rowToRoleDefinition(row);
+    map.set(def.id, def);
+  }
+  return map;
+}
+
 function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString('hex');
   const derived = crypto.scryptSync(password, salt, 64, { N: 16384, r: 8, p: 1 }).toString('hex');
@@ -233,15 +464,15 @@ function hashSessionToken(rawToken: string): string {
   return crypto.createHash('sha256').update(rawToken).digest('hex');
 }
 
+export function isOwnerUsername(username: string): boolean {
+  return OWNER_USERNAMES.has(username.trim().toLowerCase());
+}
+
 export function isAdminUsername(username: string): boolean {
-  return ADMIN_USERNAMES.has(username.trim().toLowerCase());
+  return isOwnerUsername(username);
 }
 
-export function resolveEffectiveRole(usernameLower: string): UserRole {
-  return ADMIN_USERNAMES.has(usernameLower) ? 'admin' : 'user';
-}
-
-function getEnvAdminPassword(usernameLower: string): string | null {
+function getEnvOwnerPassword(usernameLower: string): string | null {
   if (usernameLower === 'sairenqat377') {
     const val = process.env.ADMIN_SAIRENQAT377_PASSWORD?.trim();
     return val ? val : null;
@@ -253,21 +484,28 @@ function getEnvAdminPassword(usernameLower: string): string | null {
   return null;
 }
 
-function parsePermissions(raw: string, role: UserRole): UserPermission[] {
-  if (role === 'admin') {
-    return [...ALL_PERMISSIONS];
+export function sanitizeHexColor(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!/^#[0-9A-Fa-f]{6}$/.test(trimmed)) return null;
+  return trimmed.toUpperCase();
+}
+
+export function validateRoleName(raw: unknown): { ok: true; name: string } | { ok: false; error: string } {
+  if (typeof raw !== 'string') {
+    return { ok: false, error: 'Role name is required.' };
   }
-  try {
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [...DEFAULT_USER_PERMISSIONS];
-    const allowed = new Set<UserPermission>(ALL_PERMISSIONS);
-    const cleaned = parsed.filter(
-      (item): item is UserPermission => typeof item === 'string' && allowed.has(item as UserPermission)
-    );
-    return Array.from(new Set(cleaned));
-  } catch {
-    return [...DEFAULT_USER_PERMISSIONS];
+  const name = raw.trim().replace(/\s+/g, ' ');
+  if (name.length < 2 || name.length > 24) {
+    return { ok: false, error: 'Role name must be between 2 and 24 characters.' };
   }
+  if (!/^[a-zA-Z0-9 _-]+$/.test(name)) {
+    return {
+      ok: false,
+      error: 'Role name may only contain letters, numbers, spaces, underscores, and hyphens.',
+    };
+  }
+  return { ok: true, name };
 }
 
 export function sanitizePermissionsInput(input: unknown): UserPermission[] | null {
@@ -291,16 +529,48 @@ function sanitizeRouteForRole(rawRoute: unknown, role: UserRole): string {
   if (!trimmed.startsWith('noventra://') || trimmed.length > 1024) {
     return 'noventra://newtab';
   }
-  if (trimmed === 'noventra://admin' && role !== 'admin') {
+  if (trimmed === 'noventra://admin' && role !== OWNER_ROLE_ID && role !== ADMIN_ROLE_ID) {
     return 'noventra://newtab';
   }
   return trimmed;
 }
 
-function toPublicUser(row: DbUserRow): PublicUser {
-  const effectiveRole = resolveEffectiveRole(row.username_lower);
+function resolveEffectiveRoleDef(
+  row: { username_lower: string; role: string },
+  rolesMap: Map<string, RoleDefinition>
+): RoleDefinition {
+  if (OWNER_USERNAMES.has(row.username_lower) || row.role === OWNER_ROLE_ID) {
+    return (
+      rolesMap.get(OWNER_ROLE_ID) || {
+        id: OWNER_ROLE_ID,
+        name: OWNER_ROLE_NAME,
+        color: OWNER_ROLE_COLOR,
+        permissions: [...ALL_PERMISSIONS],
+        isSystem: true,
+        createdAt: '',
+        updatedAt: '',
+      }
+    );
+  }
+  const matched = rolesMap.get(row.role);
+  if (matched) return matched;
+  return (
+    rolesMap.get(USER_ROLE_ID) || {
+      id: USER_ROLE_ID,
+      name: USER_ROLE_NAME,
+      color: USER_ROLE_COLOR,
+      permissions: [...DEFAULT_USER_PERMISSIONS],
+      isSystem: true,
+      createdAt: '',
+      updatedAt: '',
+    }
+  );
+}
+
+function toPublicUser(row: DbUserRow, rolesMap: Map<string, RoleDefinition>): PublicUser {
+  const roleDef = resolveEffectiveRoleDef(row, rolesMap);
   const status: UserStatus =
-    effectiveRole === 'admin'
+    roleDef.id === OWNER_ROLE_ID
       ? 'active'
       : row.status === 'suspended' || row.status === 'banned'
         ? row.status
@@ -309,17 +579,22 @@ function toPublicUser(row: DbUserRow): PublicUser {
   return {
     id: row.id,
     username: row.username,
-    role: effectiveRole,
+    role: roleDef.id,
+    roleName: roleDef.name,
+    roleColor: roleDef.color,
     status,
-    permissions: parsePermissions(row.permissions, effectiveRole),
-    lastRoute: sanitizeRouteForRole(row.last_route, effectiveRole),
+    permissions:
+      roleDef.id === OWNER_ROLE_ID ? [...ALL_PERMISSIONS] : [...roleDef.permissions],
+    lastRoute: sanitizeRouteForRole(row.last_route, roleDef.id),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     lastLoginAt: row.last_login_at,
   };
 }
 
-export function validateUsername(raw: unknown): { ok: true; username: string; lower: string } | { ok: false; error: string } {
+export function validateUsername(
+  raw: unknown
+): { ok: true; username: string; lower: string } | { ok: false; error: string } {
   if (typeof raw !== 'string') {
     return { ok: false, error: 'Username is required.' };
   }
@@ -336,7 +611,9 @@ export function validateUsername(raw: unknown): { ok: true; username: string; lo
   return { ok: true, username, lower: username.toLowerCase() };
 }
 
-export function validatePassword(raw: unknown): { ok: true; password: string } | { ok: false; error: string } {
+export function validatePassword(
+  raw: unknown
+): { ok: true; password: string } | { ok: false; error: string } {
   if (typeof raw !== 'string') {
     return { ok: false, error: 'Password is required.' };
   }
@@ -346,27 +623,28 @@ export function validatePassword(raw: unknown): { ok: true; password: string } |
   return { ok: true, password: raw };
 }
 
-async function syncEnvConfiguredAdminsInternal(): Promise<void> {
+async function syncEnvConfiguredOwnersInternal(): Promise<void> {
   const now = new Date().toISOString();
-  for (const adminName of ADMIN_USERNAMES) {
-    const envPwd = getEnvAdminPassword(adminName);
+  for (const ownerName of OWNER_USERNAMES) {
+    const envPwd = getEnvOwnerPassword(ownerName);
     if (!envPwd) continue;
 
     const res = await client.execute({
       sql: 'SELECT id FROM users WHERE username_lower = ?',
-      args: [adminName],
+      args: [ownerName],
     });
     const existingId = res.rows[0]?.id ? String(res.rows[0].id) : null;
 
     if (!existingId) {
       await client.execute({
         sql: `INSERT INTO users (id, username, username_lower, password_hash, role, status, permissions, created_at, updated_at)
-              VALUES (?, ?, ?, ?, 'admin', 'active', ?, ?, ?)`,
+              VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?)`,
         args: [
           crypto.randomUUID(),
-          adminName,
-          adminName,
+          ownerName,
+          ownerName,
           hashPassword(envPwd),
+          OWNER_ROLE_ID,
           JSON.stringify(ALL_PERMISSIONS),
           now,
           now,
@@ -375,9 +653,9 @@ async function syncEnvConfiguredAdminsInternal(): Promise<void> {
     } else {
       await client.execute({
         sql: `UPDATE users
-              SET role = 'admin', status = 'active', permissions = ?, password_hash = ?, updated_at = ?
+              SET role = ?, status = 'active', permissions = ?, password_hash = ?, updated_at = ?
               WHERE id = ?`,
-        args: [JSON.stringify(ALL_PERMISSIONS), hashPassword(envPwd), now, existingId],
+        args: [OWNER_ROLE_ID, JSON.stringify(ALL_PERMISSIONS), hashPassword(envPwd), now, existingId],
       });
     }
   }
@@ -385,19 +663,19 @@ async function syncEnvConfiguredAdminsInternal(): Promise<void> {
 
 export async function syncEnvConfiguredAdmins(): Promise<void> {
   await ensureDbReady();
-  await syncEnvConfiguredAdminsInternal();
+  await syncEnvConfiguredOwnersInternal();
 }
 
 export async function getUnclaimedAdminUsernames(): Promise<string[]> {
   await ensureDbReady();
   const unclaimed: string[] = [];
-  for (const adminName of ADMIN_USERNAMES) {
-    if (getEnvAdminPassword(adminName)) continue;
+  for (const ownerName of OWNER_USERNAMES) {
+    if (getEnvOwnerPassword(ownerName)) continue;
     const res = await client.execute({
       sql: 'SELECT id FROM users WHERE username_lower = ?',
-      args: [adminName],
+      args: [ownerName],
     });
-    if (res.rows.length === 0) unclaimed.push(adminName);
+    if (res.rows.length === 0) unclaimed.push(ownerName);
   }
   return unclaimed;
 }
@@ -480,14 +758,16 @@ export async function getUserBySessionToken(
     return null;
   }
 
-  const effectiveRole = resolveEffectiveRole(row.username_lower);
-  if (effectiveRole !== 'admin' && row.status !== 'active') {
+  const rolesMap = await loadRolesMapInternal();
+  const pub = toPublicUser(row, rolesMap);
+
+  if (pub.role !== OWNER_ROLE_ID && row.status !== 'active') {
     await client.execute({
       sql: 'DELETE FROM sessions WHERE user_id = ?',
       args: [row.id],
     });
     return {
-      user: toPublicUser(row),
+      user: pub,
       statusError:
         row.status === 'banned'
           ? 'This account has been banned.'
@@ -495,7 +775,7 @@ export async function getUserBySessionToken(
     };
   }
 
-  return { user: toPublicUser(row) };
+  return { user: pub };
 }
 
 export async function registerRegularUser(
@@ -509,18 +789,18 @@ export async function registerRegularUser(
   const pCheck = validatePassword(passwordRaw);
   if (!pCheck.ok) return { ok: false, status: 400, error: pCheck.error };
 
-  if (ADMIN_USERNAMES.has(uCheck.lower)) {
-    const existingAdmin = await client.execute({
+  if (OWNER_USERNAMES.has(uCheck.lower)) {
+    const existingOwner = await client.execute({
       sql: 'SELECT id FROM users WHERE username_lower = ?',
       args: [uCheck.lower],
     });
-    if (existingAdmin.rows.length > 0 || getEnvAdminPassword(uCheck.lower)) {
+    if (existingOwner.rows.length > 0 || getEnvOwnerPassword(uCheck.lower)) {
       return { ok: false, status: 409, error: 'That username is already taken.' };
     }
     return {
       ok: false,
       status: 403,
-      error: 'Administrator accounts must be initialized via the Admin Setup tab.',
+      error: 'Owner accounts must be initialized via the Owner Setup tab.',
     };
   }
 
@@ -532,6 +812,10 @@ export async function registerRegularUser(
     return { ok: false, status: 409, error: 'That username is already taken.' };
   }
 
+  const rolesMap = await loadRolesMapInternal();
+  const memberRole = rolesMap.get(USER_ROLE_ID);
+  const memberPermissions = memberRole ? memberRole.permissions : DEFAULT_USER_PERMISSIONS;
+
   const now = new Date().toISOString();
   const id = crypto.randomUUID();
   const passwordHash = hashPassword(pCheck.password);
@@ -539,13 +823,14 @@ export async function registerRegularUser(
   try {
     await client.execute({
       sql: `INSERT INTO users (id, username, username_lower, password_hash, role, status, permissions, created_at, updated_at, last_login_at)
-            VALUES (?, ?, ?, ?, 'user', 'active', ?, ?, ?, ?)`,
+            VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)`,
       args: [
         id,
         uCheck.username,
         uCheck.lower,
         passwordHash,
-        JSON.stringify(DEFAULT_USER_PERMISSIONS),
+        USER_ROLE_ID,
+        JSON.stringify(memberPermissions),
         now,
         now,
         now,
@@ -560,7 +845,7 @@ export async function registerRegularUser(
     args: [id],
   });
 
-  return { ok: true, user: toPublicUser(rowToDbUser(created.rows[0])) };
+  return { ok: true, user: toPublicUser(rowToDbUser(created.rows[0]), rolesMap) };
 }
 
 export async function claimAdminAccount(
@@ -571,19 +856,19 @@ export async function claimAdminAccount(
   const uCheck = validateUsername(usernameRaw);
   if (!uCheck.ok) return { ok: false, status: 400, error: uCheck.error };
 
-  if (!ADMIN_USERNAMES.has(uCheck.lower)) {
+  if (!OWNER_USERNAMES.has(uCheck.lower)) {
     return {
       ok: false,
       status: 403,
-      error: 'Only designated administrator usernames can be claimed here.',
+      error: 'Only designated owner usernames can be claimed here.',
     };
   }
 
-  if (getEnvAdminPassword(uCheck.lower)) {
+  if (getEnvOwnerPassword(uCheck.lower)) {
     return {
       ok: false,
       status: 409,
-      error: 'This administrator account is already configured via environment secrets.',
+      error: 'This owner account is already configured via environment secrets.',
     };
   }
 
@@ -598,7 +883,7 @@ export async function claimAdminAccount(
     return {
       ok: false,
       status: 409,
-      error: 'This administrator account has already been claimed. Please sign in.',
+      error: 'This owner account has already been claimed. Please sign in.',
     };
   }
 
@@ -609,12 +894,13 @@ export async function claimAdminAccount(
   try {
     await client.execute({
       sql: `INSERT INTO users (id, username, username_lower, password_hash, role, status, permissions, created_at, updated_at, last_login_at)
-            VALUES (?, ?, ?, ?, 'admin', 'active', ?, ?, ?, ?)`,
+            VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)`,
       args: [
         id,
         uCheck.lower,
         uCheck.lower,
         passwordHash,
+        OWNER_ROLE_ID,
         JSON.stringify(ALL_PERMISSIONS),
         now,
         now,
@@ -625,16 +911,17 @@ export async function claimAdminAccount(
     return {
       ok: false,
       status: 409,
-      error: 'This administrator account has already been claimed. Please sign in.',
+      error: 'This owner account has already been claimed. Please sign in.',
     };
   }
 
+  const rolesMap = await loadRolesMapInternal();
   const created = await client.execute({
     sql: `SELECT ${USER_SELECT_COLS} FROM users WHERE id = ?`,
     args: [id],
   });
 
-  return { ok: true, user: toPublicUser(rowToDbUser(created.rows[0])) };
+  return { ok: true, user: toPublicUser(rowToDbUser(created.rows[0]), rolesMap) };
 }
 
 export async function authenticateUser(
@@ -653,17 +940,18 @@ export async function authenticateUser(
     args: [uCheck.lower],
   });
   const row = res.rows[0] ? rowToDbUser(res.rows[0]) : undefined;
+  const rolesMap = await loadRolesMapInternal();
 
-  const envAdminPwd = getEnvAdminPassword(uCheck.lower);
-  if (envAdminPwd && ADMIN_USERNAMES.has(uCheck.lower)) {
-    const expectedBuf = Buffer.from(envAdminPwd, 'utf8');
+  const envOwnerPwd = getEnvOwnerPassword(uCheck.lower);
+  if (envOwnerPwd && OWNER_USERNAMES.has(uCheck.lower)) {
+    const expectedBuf = Buffer.from(envOwnerPwd, 'utf8');
     const actualBuf = Buffer.from(passwordRaw, 'utf8');
     const matches =
       expectedBuf.length === actualBuf.length && crypto.timingSafeEqual(expectedBuf, actualBuf);
     if (!matches) {
       return { ok: false, status: 401, error: 'Invalid username or password.' };
     }
-    await syncEnvConfiguredAdminsInternal();
+    await syncEnvConfiguredOwnersInternal();
     const syncedRes = await client.execute({
       sql: `SELECT ${USER_SELECT_COLS} FROM users WHERE username_lower = ?`,
       args: [uCheck.lower],
@@ -675,7 +963,7 @@ export async function authenticateUser(
       args: [now, now, synced.id],
     });
     synced.last_login_at = now;
-    return { ok: true, user: toPublicUser(synced) };
+    return { ok: true, user: toPublicUser(synced, rolesMap) };
   }
 
   if (!row) {
@@ -688,8 +976,8 @@ export async function authenticateUser(
     return { ok: false, status: 401, error: 'Invalid username or password.' };
   }
 
-  const effectiveRole = resolveEffectiveRole(row.username_lower);
-  if (effectiveRole !== 'admin') {
+  const pub = toPublicUser(row, rolesMap);
+  if (pub.role !== OWNER_ROLE_ID) {
     if (row.status === 'suspended') {
       return {
         ok: false,
@@ -709,7 +997,7 @@ export async function authenticateUser(
   });
   row.last_login_at = now;
 
-  return { ok: true, user: toPublicUser(row) };
+  return { ok: true, user: toPublicUser(row, rolesMap) };
 }
 
 export async function changeOwnPassword(
@@ -719,11 +1007,11 @@ export async function changeOwnPassword(
   newPasswordRaw: unknown
 ): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
   await ensureDbReady();
-  if (getEnvAdminPassword(usernameLower)) {
+  if (getEnvOwnerPassword(usernameLower)) {
     return {
       ok: false,
       status: 400,
-      error: 'This administrator password is managed via environment secrets.',
+      error: 'This owner password is managed via environment secrets.',
     };
   }
 
@@ -763,20 +1051,270 @@ function escapeSqlLike(input: string): string {
   return input.replace(/[\\%_]/g, (m) => `\\${m}`);
 }
 
+export async function listAllRoles(): Promise<RoleDefinition[]> {
+  await ensureDbReady();
+  const map = await loadRolesMapInternal();
+  return Array.from(map.values());
+}
+
+export async function createCustomRole(
+  nameRaw: unknown,
+  colorRaw: unknown,
+  permissionsRaw: unknown
+): Promise<{ ok: true; role: RoleDefinition } | { ok: false; status: number; error: string }> {
+  await ensureDbReady();
+  const nameCheck = validateRoleName(nameRaw);
+  if (!nameCheck.ok) return { ok: false, status: 400, error: nameCheck.error };
+
+  const upperName = nameCheck.name.toUpperCase();
+  if (upperName === OWNER_ROLE_NAME || upperName === ADMIN_ROLE_NAME) {
+    return { ok: false, status: 400, error: `"${upperName}" is a reserved system role name.` };
+  }
+
+  const hex = sanitizeHexColor(colorRaw);
+  if (!hex) {
+    return { ok: false, status: 400, error: 'Choose a valid hex color (e.g. #3B82F6).' };
+  }
+
+  const permissions = sanitizePermissionsInput(permissionsRaw);
+  if (!permissions) {
+    return { ok: false, status: 400, error: 'Invalid permissions selection.' };
+  }
+
+  const rolesMap = await loadRolesMapInternal();
+  for (const existing of rolesMap.values()) {
+    if (existing.name.toUpperCase() === upperName) {
+      return { ok: false, status: 409, error: 'A role with that name already exists.' };
+    }
+  }
+
+  const id = `role_${crypto.randomUUID().slice(0, 12)}`;
+  const now = new Date().toISOString();
+
+  await client.execute({
+    sql: `INSERT INTO roles (id, name, color, permissions, is_system, created_at, updated_at)
+          VALUES (?, ?, ?, ?, 0, ?, ?)`,
+    args: [id, nameCheck.name, hex, JSON.stringify(permissions), now, now],
+  });
+
+  return {
+    ok: true,
+    role: {
+      id,
+      name: nameCheck.name,
+      color: hex,
+      permissions,
+      isSystem: false,
+      createdAt: now,
+      updatedAt: now,
+    },
+  };
+}
+
+export async function updateRoleConfig(
+  roleId: string,
+  updates: { name?: unknown; color?: unknown; permissions?: unknown }
+): Promise<{ ok: true; role: RoleDefinition } | { ok: false; status: number; error: string }> {
+  await ensureDbReady();
+  const rolesMap = await loadRolesMapInternal();
+  const existing = rolesMap.get(roleId);
+  if (!existing) {
+    return { ok: false, status: 404, error: 'Role not found.' };
+  }
+
+  if (roleId === OWNER_ROLE_ID) {
+    return {
+      ok: false,
+      status: 403,
+      error: 'The OWNER role must remain yellow, named OWNER, and keep all privileges.',
+    };
+  }
+
+  let nextName = existing.name;
+  let nextColor = existing.color;
+  let nextPermissions = existing.permissions;
+
+  if (roleId === ADMIN_ROLE_ID) {
+    if (typeof updates.name === 'string' && updates.name.trim().toUpperCase() !== ADMIN_ROLE_NAME) {
+      return {
+        ok: false,
+        status: 400,
+        error: 'The ADMIN role name must remain ADMIN.',
+      };
+    }
+    if (updates.color !== undefined) {
+      const candidateHex = sanitizeHexColor(updates.color);
+      if (!candidateHex || candidateHex !== ADMIN_ROLE_COLOR) {
+        return {
+          ok: false,
+          status: 400,
+          error: 'The ADMIN role must always stay red.',
+        };
+      }
+    }
+    nextName = ADMIN_ROLE_NAME;
+    nextColor = ADMIN_ROLE_COLOR;
+  } else {
+    if (updates.name !== undefined) {
+      const nameCheck = validateRoleName(updates.name);
+      if (!nameCheck.ok) return { ok: false, status: 400, error: nameCheck.error };
+      const upper = nameCheck.name.toUpperCase();
+      if (upper === OWNER_ROLE_NAME || upper === ADMIN_ROLE_NAME) {
+        return { ok: false, status: 400, error: `"${upper}" is a reserved system role name.` };
+      }
+      for (const other of rolesMap.values()) {
+        if (other.id !== roleId && other.name.toUpperCase() === upper) {
+          return { ok: false, status: 409, error: 'Another role already uses that name.' };
+        }
+      }
+      nextName = nameCheck.name;
+    }
+
+    if (updates.color !== undefined) {
+      const hex = sanitizeHexColor(updates.color);
+      if (!hex) {
+        return { ok: false, status: 400, error: 'Choose a valid hex color (e.g. #3B82F6).' };
+      }
+      nextColor = hex;
+    }
+  }
+
+  if (updates.permissions !== undefined) {
+    const cleaned = sanitizePermissionsInput(updates.permissions);
+    if (!cleaned) {
+      return { ok: false, status: 400, error: 'Invalid permissions selection.' };
+    }
+    nextPermissions = cleaned;
+  }
+
+  const now = new Date().toISOString();
+  await client.execute({
+    sql: 'UPDATE roles SET name = ?, color = ?, permissions = ?, updated_at = ? WHERE id = ?',
+    args: [nextName, nextColor, JSON.stringify(nextPermissions), now, roleId],
+  });
+
+  await client.execute({
+    sql: 'UPDATE users SET permissions = ?, updated_at = ? WHERE role = ?',
+    args: [JSON.stringify(nextPermissions), now, roleId],
+  });
+
+  return {
+    ok: true,
+    role: {
+      ...existing,
+      name: nextName,
+      color: nextColor,
+      permissions: nextPermissions,
+      updatedAt: now,
+    },
+  };
+}
+
+export async function deleteCustomRole(
+  roleId: string
+): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+  await ensureDbReady();
+  const rolesMap = await loadRolesMapInternal();
+  const existing = rolesMap.get(roleId);
+  if (!existing) {
+    return { ok: false, status: 404, error: 'Role not found.' };
+  }
+  if (existing.isSystem || roleId === OWNER_ROLE_ID || roleId === ADMIN_ROLE_ID || roleId === USER_ROLE_ID) {
+    return { ok: false, status: 403, error: 'System roles cannot be deleted.' };
+  }
+
+  const fallbackMember = rolesMap.get(USER_ROLE_ID);
+  const fallbackPerms = fallbackMember ? fallbackMember.permissions : DEFAULT_USER_PERMISSIONS;
+  const now = new Date().toISOString();
+
+  await client.execute({
+    sql: 'UPDATE users SET role = ?, permissions = ?, updated_at = ? WHERE role = ?',
+    args: [USER_ROLE_ID, JSON.stringify(fallbackPerms), now, roleId],
+  });
+
+  await client.execute({
+    sql: 'DELETE FROM roles WHERE id = ? AND is_system = 0',
+    args: [roleId],
+  });
+
+  return { ok: true };
+}
+
+export async function ownerAssignUserRole(
+  targetUserId: string,
+  roleIdRaw: unknown,
+  actingUser: PublicUser
+): Promise<{ ok: true; user: PublicUser } | { ok: false; status: number; error: string }> {
+  await ensureDbReady();
+  if (actingUser.role !== OWNER_ROLE_ID) {
+    return { ok: false, status: 403, error: 'Only the OWNER can assign roles.' };
+  }
+  if (typeof roleIdRaw !== 'string' || !roleIdRaw.trim()) {
+    return { ok: false, status: 400, error: 'A target role is required.' };
+  }
+  const roleId = roleIdRaw.trim();
+
+  if (roleId === OWNER_ROLE_ID) {
+    return {
+      ok: false,
+      status: 403,
+      error: 'OWNER privileges are protected and cannot be assigned casually to other accounts.',
+    };
+  }
+
+  const rolesMap = await loadRolesMapInternal();
+  const targetRole = rolesMap.get(roleId);
+  if (!targetRole) {
+    return { ok: false, status: 404, error: 'Selected role does not exist.' };
+  }
+
+  const res = await client.execute({
+    sql: `SELECT ${USER_SELECT_COLS} FROM users WHERE id = ?`,
+    args: [targetUserId],
+  });
+  const row = res.rows[0] ? rowToDbUser(res.rows[0]) : undefined;
+  if (!row) {
+    return { ok: false, status: 404, error: 'User not found.' };
+  }
+
+  if (OWNER_USERNAMES.has(row.username_lower) || row.role === OWNER_ROLE_ID || row.id === actingUser.id) {
+    return {
+      ok: false,
+      status: 403,
+      error: 'OWNER accounts are protected and cannot be demoted.',
+    };
+  }
+
+  const now = new Date().toISOString();
+  await client.execute({
+    sql: 'UPDATE users SET role = ?, permissions = ?, updated_at = ? WHERE id = ?',
+    args: [targetRole.id, JSON.stringify(targetRole.permissions), now, targetUserId],
+  });
+
+  const updatedRes = await client.execute({
+    sql: `SELECT ${USER_SELECT_COLS} FROM users WHERE id = ?`,
+    args: [targetUserId],
+  });
+  return { ok: true, user: toPublicUser(rowToDbUser(updatedRes.rows[0]), rolesMap) };
+}
+
 export async function listAllUsersForAdmin(
   searchQuery = '',
   statusFilter: 'all' | UserStatus = 'all'
 ): Promise<{
   users: PublicUser[];
+  roles: RoleDefinition[];
   summary: {
     total: number;
     active: number;
     suspended: number;
     banned: number;
+    owners: number;
     admins: number;
   };
 }> {
   await ensureDbReady();
+  const rolesMap = await loadRolesMapInternal();
   const allRes = await client.execute(
     `SELECT ${USER_SELECT_COLS} FROM users ORDER BY created_at DESC`
   );
@@ -787,12 +1325,14 @@ export async function listAllUsersForAdmin(
     active: 0,
     suspended: 0,
     banned: 0,
+    owners: 0,
     admins: 0,
   };
 
   for (const r of allRows) {
-    const pub = toPublicUser(r);
-    if (pub.role === 'admin') summary.admins++;
+    const pub = toPublicUser(r, rolesMap);
+    if (pub.role === OWNER_ROLE_ID) summary.owners++;
+    else if (pub.role === ADMIN_ROLE_ID) summary.admins++;
     if (pub.status === 'active') summary.active++;
     else if (pub.status === 'suspended') summary.suspended++;
     else if (pub.status === 'banned') summary.banned++;
@@ -815,15 +1355,16 @@ export async function listAllUsersForAdmin(
   }
 
   const users = rows
-    .map(toPublicUser)
+    .map((r) => toPublicUser(r, rolesMap))
     .filter((u) => (statusFilter === 'all' ? true : u.status === statusFilter));
 
-  return { users, summary };
+  return { users, roles: Array.from(rolesMap.values()), summary };
 }
 
 export async function adminUpdateUserStatus(
   targetUserId: string,
-  nextStatus: UserStatus
+  nextStatus: UserStatus,
+  actingUser: PublicUser
 ): Promise<{ ok: true; user: PublicUser } | { ok: false; status: number; error: string }> {
   await ensureDbReady();
   const res = await client.execute({
@@ -836,8 +1377,19 @@ export async function adminUpdateUserStatus(
     return { ok: false, status: 404, error: 'User not found.' };
   }
 
-  if (ADMIN_USERNAMES.has(row.username_lower)) {
-    return { ok: false, status: 403, error: 'Administrator accounts cannot be suspended or banned.' };
+  const rolesMap = await loadRolesMapInternal();
+  const targetPub = toPublicUser(row, rolesMap);
+
+  if (targetPub.role === OWNER_ROLE_ID || OWNER_USERNAMES.has(row.username_lower)) {
+    return { ok: false, status: 403, error: 'OWNER accounts cannot be suspended or banned.' };
+  }
+
+  if (targetPub.role === ADMIN_ROLE_ID && actingUser.role !== OWNER_ROLE_ID) {
+    return { ok: false, status: 403, error: 'Only the OWNER can change ADMIN account status.' };
+  }
+
+  if (targetUserId === actingUser.id) {
+    return { ok: false, status: 403, error: 'You cannot suspend or ban your own account.' };
   }
 
   const now = new Date().toISOString();
@@ -855,14 +1407,18 @@ export async function adminUpdateUserStatus(
     args: [targetUserId],
   });
 
-  return { ok: true, user: toPublicUser(rowToDbUser(updatedRes.rows[0])) };
+  return { ok: true, user: toPublicUser(rowToDbUser(updatedRes.rows[0]), rolesMap) };
 }
 
 export async function adminUpdateUserPermissions(
   targetUserId: string,
-  permissionsInput: unknown
+  permissionsInput: unknown,
+  actingUser: PublicUser
 ): Promise<{ ok: true; user: PublicUser } | { ok: false; status: number; error: string }> {
   await ensureDbReady();
+  if (actingUser.role !== OWNER_ROLE_ID) {
+    return { ok: false, status: 403, error: 'Only the OWNER can configure feature permissions.' };
+  }
   const cleaned = sanitizePermissionsInput(permissionsInput);
   if (!cleaned) {
     return { ok: false, status: 400, error: 'Invalid permissions list.' };
@@ -878,31 +1434,34 @@ export async function adminUpdateUserPermissions(
     return { ok: false, status: 404, error: 'User not found.' };
   }
 
-  if (ADMIN_USERNAMES.has(row.username_lower)) {
+  const rolesMap = await loadRolesMapInternal();
+  const targetPub = toPublicUser(row, rolesMap);
+
+  if (targetPub.role === OWNER_ROLE_ID || OWNER_USERNAMES.has(row.username_lower)) {
     return {
       ok: false,
       status: 403,
-      error: 'Administrator accounts always retain full permissions.',
+      error: 'OWNER accounts always retain full permissions.',
     };
   }
 
-  const now = new Date().toISOString();
-  await client.execute({
-    sql: 'UPDATE users SET permissions = ?, updated_at = ? WHERE id = ?',
-    args: [JSON.stringify(cleaned), now, targetUserId],
-  });
+  // Permissions are strictly driven by roles: update role permissions or suggest creating/assigning a custom role
+  const outcome = await updateRoleConfig(targetPub.role, { permissions: cleaned });
+  if (!outcome.ok) return outcome;
 
+  const refreshedRoles = await loadRolesMapInternal();
   const updatedRes = await client.execute({
     sql: `SELECT ${USER_SELECT_COLS} FROM users WHERE id = ?`,
     args: [targetUserId],
   });
 
-  return { ok: true, user: toPublicUser(rowToDbUser(updatedRes.rows[0])) };
+  return { ok: true, user: toPublicUser(rowToDbUser(updatedRes.rows[0]), refreshedRoles) };
 }
 
 export async function adminResetUserPassword(
   targetUserId: string,
-  newPasswordRaw: unknown
+  newPasswordRaw: unknown,
+  actingUser: PublicUser
 ): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
   await ensureDbReady();
   const pCheck = validatePassword(newPasswordRaw);
@@ -911,20 +1470,31 @@ export async function adminResetUserPassword(
   }
 
   const res = await client.execute({
-    sql: 'SELECT id, username_lower FROM users WHERE id = ?',
+    sql: `SELECT ${USER_SELECT_COLS} FROM users WHERE id = ?`,
     args: [targetUserId],
   });
-  const row = res.rows[0];
+  const row = res.rows[0] ? rowToDbUser(res.rows[0]) : undefined;
 
   if (!row) {
     return { ok: false, status: 404, error: 'User not found.' };
   }
 
-  if (ADMIN_USERNAMES.has(String(row.username_lower))) {
+  const rolesMap = await loadRolesMapInternal();
+  const targetPub = toPublicUser(row, rolesMap);
+
+  if (targetPub.role === OWNER_ROLE_ID || OWNER_USERNAMES.has(row.username_lower)) {
     return {
       ok: false,
       status: 403,
-      error: 'Administrators must change their own password via Account Settings or Secrets.',
+      error: 'OWNER accounts must change their own password via Account Settings or Secrets.',
+    };
+  }
+
+  if (targetPub.role === ADMIN_ROLE_ID && actingUser.role !== OWNER_ROLE_ID) {
+    return {
+      ok: false,
+      status: 403,
+      error: 'Only the OWNER can reset an ADMIN account password.',
     };
   }
 
@@ -940,25 +1510,32 @@ export async function adminResetUserPassword(
 
 export async function adminDeleteUser(
   targetUserId: string,
-  actingAdminId: string
+  actingUser: PublicUser
 ): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
   await ensureDbReady();
-  if (targetUserId === actingAdminId) {
+  if (targetUserId === actingUser.id) {
     return { ok: false, status: 403, error: 'You cannot delete your own account.' };
   }
 
   const res = await client.execute({
-    sql: 'SELECT id, username_lower FROM users WHERE id = ?',
+    sql: `SELECT ${USER_SELECT_COLS} FROM users WHERE id = ?`,
     args: [targetUserId],
   });
-  const row = res.rows[0];
+  const row = res.rows[0] ? rowToDbUser(res.rows[0]) : undefined;
 
   if (!row) {
     return { ok: false, status: 404, error: 'User not found.' };
   }
 
-  if (ADMIN_USERNAMES.has(String(row.username_lower))) {
-    return { ok: false, status: 403, error: 'Administrator accounts cannot be deleted.' };
+  const rolesMap = await loadRolesMapInternal();
+  const targetPub = toPublicUser(row, rolesMap);
+
+  if (targetPub.role === OWNER_ROLE_ID || OWNER_USERNAMES.has(row.username_lower)) {
+    return { ok: false, status: 403, error: 'OWNER accounts cannot be deleted.' };
+  }
+
+  if (targetPub.role === ADMIN_ROLE_ID && actingUser.role !== OWNER_ROLE_ID) {
+    return { ok: false, status: 403, error: 'Only the OWNER can delete an ADMIN account.' };
   }
 
   await revokeUserSessions(targetUserId);
@@ -986,12 +1563,15 @@ export async function updateUserLastRoute(
 export interface SavedProfileSummary {
   username: string;
   role: UserRole;
+  roleName: string;
+  roleColor: string;
   status: UserStatus;
 }
 
 export async function resolveSavedProfiles(usernamesInput: unknown): Promise<SavedProfileSummary[]> {
   if (!Array.isArray(usernamesInput)) return [];
   await ensureDbReady();
+  const rolesMap = await loadRolesMapInternal();
   const seen = new Set<string>();
   const results: SavedProfileSummary[] = [];
 
@@ -1003,16 +1583,19 @@ export async function resolveSavedProfiles(usernamesInput: unknown): Promise<Sav
     seen.add(lower);
 
     const res = await client.execute({
-      sql: 'SELECT username, username_lower, status FROM users WHERE username_lower = ?',
+      sql: 'SELECT username, username_lower, role, status FROM users WHERE username_lower = ?',
       args: [lower],
     });
     const row = res.rows[0];
 
     if (!row) continue;
-    const role = resolveEffectiveRole(String(row.username_lower));
+    const roleDef = resolveEffectiveRoleDef(
+      { username_lower: String(row.username_lower), role: String(row.role) },
+      rolesMap
+    );
     const rawStatus = String(row.status);
     const status: UserStatus =
-      role === 'admin'
+      roleDef.id === OWNER_ROLE_ID
         ? 'active'
         : rawStatus === 'suspended' || rawStatus === 'banned'
           ? rawStatus
@@ -1020,7 +1603,9 @@ export async function resolveSavedProfiles(usernamesInput: unknown): Promise<Sav
 
     results.push({
       username: String(row.username),
-      role,
+      role: roleDef.id,
+      roleName: roleDef.name,
+      roleColor: roleDef.color,
       status,
     });
   }

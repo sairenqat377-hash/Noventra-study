@@ -6,7 +6,8 @@ import net from 'node:net';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import {
-  ADMIN_USERNAMES,
+  ADMIN_ROLE_ID,
+  OWNER_ROLE_ID,
   type PublicUser,
   type UserStatus,
   adminDeleteUser,
@@ -17,16 +18,21 @@ import {
   changeOwnPassword,
   claimAdminAccount,
   closeAuthDb,
+  createCustomRole,
   createSession,
+  deleteCustomRole,
   ensureDbReady,
   getDbPersistenceInfo,
   getUnclaimedAdminUsernames,
   getUserBySessionToken,
+  listAllRoles,
   listAllUsersForAdmin,
+  ownerAssignUserRole,
   registerRegularUser,
   resolveSavedProfiles,
   revokeSessionByToken,
   revokeUserSessions,
+  updateRoleConfig,
   updateUserLastRoute,
 } from './server/authDb.ts';
 
@@ -229,13 +235,24 @@ async function requireAuth(
   }
 }
 
-function requireAdmin(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
+function requireAdminOrOwner(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+): void {
   if (
     !req.authUser ||
-    req.authUser.role !== 'admin' ||
-    !ADMIN_USERNAMES.has(req.authUser.username.toLowerCase())
+    (req.authUser.role !== OWNER_ROLE_ID && req.authUser.role !== ADMIN_ROLE_ID)
   ) {
-    res.status(403).json({ error: 'Administrator privileges required.' });
+    res.status(403).json({ error: 'Administrator or Owner privileges required.' });
+    return;
+  }
+  next();
+}
+
+function requireOwner(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
+  if (!req.authUser || req.authUser.role !== OWNER_ROLE_ID) {
+    res.status(403).json({ error: 'Owner privileges required.' });
     return;
   }
   next();
@@ -942,11 +959,11 @@ export async function createNoventraApp(options?: {
     }
   );
 
-  // Admin Dashboard APIs (Strictly verified server-side for sairenqat377 & mohamadqatlish)
+  // Owner & Admin Console APIs (Strictly verified server-side)
   app.get(
     '/api/admin/users',
     requireAuth,
-    requireAdmin,
+    requireAdminOrOwner,
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const q = typeof req.query.q === 'string' ? req.query.q : '';
@@ -963,11 +980,114 @@ export async function createNoventraApp(options?: {
     }
   );
 
+  app.get(
+    '/api/admin/roles',
+    requireAuth,
+    requireAdminOrOwner,
+    async (_req: Request, res: Response, next: NextFunction) => {
+      try {
+        const roles = await listAllRoles();
+        res.json({ roles });
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  app.post(
+    '/api/admin/roles',
+    authJsonParser,
+    requireAuth,
+    requireOwner,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { name, color, permissions } = (req.body || {}) as {
+          name?: unknown;
+          color?: unknown;
+          permissions?: unknown;
+        };
+        const outcome = await createCustomRole(name, color, permissions);
+        if (!outcome.ok) {
+          res.status(outcome.status).json({ error: outcome.error });
+          return;
+        }
+        res.status(201).json({ role: outcome.role });
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  app.patch(
+    '/api/admin/roles/:id',
+    authJsonParser,
+    requireAuth,
+    requireOwner,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const roleId = String(req.params.id || '');
+        const { name, color, permissions } = (req.body || {}) as {
+          name?: unknown;
+          color?: unknown;
+          permissions?: unknown;
+        };
+        const outcome = await updateRoleConfig(roleId, { name, color, permissions });
+        if (!outcome.ok) {
+          res.status(outcome.status).json({ error: outcome.error });
+          return;
+        }
+        res.json({ role: outcome.role });
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  app.delete(
+    '/api/admin/roles/:id',
+    requireAuth,
+    requireOwner,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const roleId = String(req.params.id || '');
+        const outcome = await deleteCustomRole(roleId);
+        if (!outcome.ok) {
+          res.status(outcome.status).json({ error: outcome.error });
+          return;
+        }
+        res.json({ ok: true });
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  app.patch(
+    '/api/admin/users/:id/role',
+    authJsonParser,
+    requireAuth,
+    requireOwner,
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const targetId = String(req.params.id || '');
+        const roleId = (req.body as { roleId?: unknown })?.roleId;
+        const outcome = await ownerAssignUserRole(targetId, roleId, req.authUser!);
+        if (!outcome.ok) {
+          res.status(outcome.status).json({ error: outcome.error });
+          return;
+        }
+        res.json({ user: outcome.user });
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
   app.patch(
     '/api/admin/users/:id/status',
     authJsonParser,
     requireAuth,
-    requireAdmin,
+    requireAdminOrOwner,
     async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
       try {
         const targetId = String(req.params.id || '');
@@ -976,7 +1096,7 @@ export async function createNoventraApp(options?: {
           res.status(400).json({ error: 'Invalid account status.' });
           return;
         }
-        const outcome = await adminUpdateUserStatus(targetId, nextStatus);
+        const outcome = await adminUpdateUserStatus(targetId, nextStatus, req.authUser!);
         if (!outcome.ok) {
           res.status(outcome.status).json({ error: outcome.error });
           return;
@@ -992,12 +1112,12 @@ export async function createNoventraApp(options?: {
     '/api/admin/users/:id/permissions',
     authJsonParser,
     requireAuth,
-    requireAdmin,
+    requireOwner,
     async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
       try {
         const targetId = String(req.params.id || '');
         const permissions = (req.body as { permissions?: unknown })?.permissions;
-        const outcome = await adminUpdateUserPermissions(targetId, permissions);
+        const outcome = await adminUpdateUserPermissions(targetId, permissions, req.authUser!);
         if (!outcome.ok) {
           res.status(outcome.status).json({ error: outcome.error });
           return;
@@ -1013,12 +1133,12 @@ export async function createNoventraApp(options?: {
     '/api/admin/users/:id/reset-password',
     authJsonParser,
     requireAuth,
-    requireAdmin,
+    requireAdminOrOwner,
     async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
       try {
         const targetId = String(req.params.id || '');
         const newPassword = (req.body as { newPassword?: unknown })?.newPassword;
-        const outcome = await adminResetUserPassword(targetId, newPassword);
+        const outcome = await adminResetUserPassword(targetId, newPassword, req.authUser!);
         if (!outcome.ok) {
           res.status(outcome.status).json({ error: outcome.error });
           return;
@@ -1033,11 +1153,11 @@ export async function createNoventraApp(options?: {
   app.delete(
     '/api/admin/users/:id',
     requireAuth,
-    requireAdmin,
+    requireAdminOrOwner,
     async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
       try {
         const targetId = String(req.params.id || '');
-        const outcome = await adminDeleteUser(targetId, req.authUser!.id);
+        const outcome = await adminDeleteUser(targetId, req.authUser!);
         if (!outcome.ok) {
           res.status(outcome.status).json({ error: outcome.error });
           return;
@@ -1055,7 +1175,7 @@ export async function createNoventraApp(options?: {
     express.raw({ type: '*/*', limit: '2mb' }),
     async (req: AuthenticatedRequest, res: Response) => {
       const user = req.authUser!;
-      if (user.role !== 'admin' && !user.permissions.includes('unblocker')) {
+      if (user.role !== OWNER_ROLE_ID && !user.permissions.includes('unblocker')) {
         res.status(403).json({ error: 'Unblocker permission is disabled for your account.' });
         return;
       }
@@ -1098,7 +1218,7 @@ export async function createNoventraApp(options?: {
 
   app.get('/api/web', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
     const user = req.authUser!;
-    if (user.role !== 'admin' && !user.permissions.includes('unblocker')) {
+    if (user.role !== OWNER_ROLE_ID && !user.permissions.includes('unblocker')) {
       res.status(403).send('Unblocker permission is disabled for your account.');
       return;
     }
@@ -1217,7 +1337,7 @@ export async function createNoventraApp(options?: {
       }
 
       const user = lookup.user;
-      if (user.role !== 'admin') {
+      if (user.role !== OWNER_ROLE_ID) {
         if (normalizedPath.startsWith('/games/') && !user.permissions.includes('games')) {
           sendDenied(403, 'Games access is disabled for your account.');
           return;

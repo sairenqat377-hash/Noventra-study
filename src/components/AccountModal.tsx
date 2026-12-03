@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { CheckCircle2, KeyRound, ShieldCheck, User, X } from 'lucide-react';
+import { CheckCircle2, Crown, KeyRound, ShieldCheck, User, X } from 'lucide-react';
 import { ALL_USER_PERMISSIONS, AuthUser } from '../types/auth';
 import { changeOwnPassword } from '../utils/authApi';
+import { getRoleDisplayProps } from './AccountSelectScreen';
 
 interface AccountModalProps {
   user: AuthUser;
@@ -15,6 +16,8 @@ export const AccountModal: React.FC<AccountModalProps> = ({ user, onClose }) => 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+
+  const visual = getRoleDisplayProps(user.role, user.roleName, user.roleColor);
 
   const handlePasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -70,8 +73,23 @@ export const AccountModal: React.FC<AccountModalProps> = ({ user, onClose }) => 
         </button>
 
         <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#EDE9FE] text-[#6D28D9] dark:bg-[#2E1D50] dark:text-[#D8B4FE]">
-            {user.role === 'admin' ? (
+          <div
+            className={`flex h-11 w-11 items-center justify-center rounded-xl ${
+              visual.isOwner
+                ? 'bg-yellow-400/20 text-yellow-600 dark:bg-yellow-400/15 dark:text-yellow-400'
+                : visual.isAdmin
+                  ? 'bg-red-100 text-red-600 dark:bg-red-950/60 dark:text-red-400'
+                  : 'bg-[#EDE9FE] dark:bg-[#2E1D50]'
+            }`}
+            style={
+              visual.isOwner || visual.isAdmin
+                ? undefined
+                : { color: visual.hex }
+            }
+          >
+            {visual.isOwner ? (
+              <Crown className="h-5 w-5" />
+            ) : visual.isAdmin ? (
               <ShieldCheck className="h-5 w-5" />
             ) : (
               <User className="h-5 w-5" />
@@ -79,19 +97,16 @@ export const AccountModal: React.FC<AccountModalProps> = ({ user, onClose }) => 
           </div>
           <div>
             <div
-              className={`text-[11px] font-bold uppercase tracking-wider ${
-                user.role === 'admin'
-                  ? 'text-red-600 dark:text-red-400'
-                  : 'text-emerald-600 dark:text-emerald-400'
-              }`}
+              className={`text-[11px] font-bold uppercase tracking-wider ${visual.textClass}`}
+              style={visual.textClass ? undefined : { color: visual.hex }}
             >
-              {user.role === 'admin' ? 'ADMIN' : 'MEMBER'}
+              {visual.label}
             </div>
             <h2 id="account-modal-title" className="font-display text-lg font-bold tracking-tight">
               {user.username}
             </h2>
             <p className="text-xs text-[#5B4B7A] dark:text-[#C4B5FD]">
-              Status: Active · Joined{' '}
+              Status: {user.status === 'active' ? 'Active' : user.status} · Joined{' '}
               <span className="font-mono tabular-nums">
                 {new Date(user.createdAt).toLocaleDateString()}
               </span>
@@ -106,7 +121,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({ user, onClose }) => 
           </div>
           <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#5B4B7A] dark:text-[#C4B5FD]">
             {ALL_USER_PERMISSIONS.map((perm) => {
-              const granted = user.permissions.includes(perm.key);
+              const granted = visual.isOwner || user.permissions.includes(perm.key);
               return (
                 <span key={perm.key} className={granted ? 'font-medium text-[#1E1033] dark:text-white' : 'line-through opacity-45'}>
                   {perm.label}

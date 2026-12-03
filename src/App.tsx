@@ -24,6 +24,7 @@ import {
   LogOut,
   KeyRound,
   ShieldAlert,
+  Crown,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -43,7 +44,11 @@ import { WebViewport } from './components/WebViewport';
 import { AddGameModal } from './components/AddGameModal';
 import { NoventraLogo, SearchEngineLogo, SectionLogo } from './components/SectionLogos';
 import { LoadingScreen } from './components/LoadingScreen';
-import { AccountSelectScreen, RankUsernameStack } from './components/AccountSelectScreen';
+import {
+  AccountSelectScreen,
+  RankUsernameStack,
+  getRoleDisplayProps,
+} from './components/AccountSelectScreen';
 import { AccountModal } from './components/AccountModal';
 import { AdminDashboard } from './components/AdminDashboard';
 import {
@@ -460,7 +465,8 @@ export default function App() {
         setSplashStatus('Loading games catalog...');
 
         let loadedGames: GameEntry[] = [];
-        const canAccessGames = authUser!.role === 'admin' || authUser!.permissions.includes('games');
+        const canAccessGames =
+          authUser!.role === 'owner' || authUser!.permissions.includes('games');
         if (canAccessGames) {
           const gameCatalogRes = await authFetch(resolveAppUrl('/games/catalog.json'));
           if (gameCatalogRes.status === 401) return;
@@ -531,7 +537,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [authUser?.id]);
+  }, [authUser?.id, authUser?.role, authUser?.permissions.join(',')]);
 
   useEffect(() => {
     const onFsChange = () => {
@@ -565,7 +571,8 @@ export default function App() {
     if (activeItem) {
       document.title = `${activeItem.title} - Noventra`;
     } else if (parsedRoute.type === 'admin') {
-      document.title = 'Admin Console - Noventra';
+      document.title =
+        authUser?.role === 'owner' ? 'Owner Console - Noventra' : 'Admin Console - Noventra';
     } else if (parsedRoute.type === 'web') {
       document.title = `${parsedRoute.webUrl} - Noventra`;
     } else if (parsedRoute.type === 'search') {
@@ -575,7 +582,7 @@ export default function App() {
     } else {
       document.title = 'New Tab - Noventra';
     }
-  }, [currentUrl, activeItem, parsedRoute]);
+  }, [currentUrl, activeItem, parsedRoute, authUser?.role]);
 
   useEffect(() => {
     if (!authUser || !hasRestoredRouteRef.current) return;
@@ -585,17 +592,32 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [authUser, currentUrl]);
 
+  const hasConsoleAccess = Boolean(
+    authUser && (authUser.role === 'owner' || authUser.role === 'admin')
+  );
+
   const hasPermission = (perm: UserPermission): boolean => {
     if (!authUser) return false;
-    if (authUser.role === 'admin') return true;
+    if (authUser.role === 'owner') return true;
     return authUser.permissions.includes(perm);
   };
 
   const openAdminConsole = () => {
-    if (!authUser || authUser.role !== 'admin') return;
+    if (!hasConsoleAccess) return;
     setAccountMenuOpen(false);
     if (activeTab) {
       navigateTab(activeTab.tabId, 'noventra://admin');
+    }
+  };
+
+  const refreshAuthenticatedUser = async () => {
+    try {
+      const { user } = await fetchCurrentUser();
+      if (user) {
+        setAuthUser(user);
+      }
+    } catch {
+      // Ignore background refresh error
     }
   };
 
@@ -932,7 +954,8 @@ export default function App() {
 
             let tabTitle = 'New Tab';
             if (tabItem) tabTitle = tabItem.title;
-            else if (route.type === 'admin') tabTitle = 'Admin Console';
+            else if (route.type === 'admin')
+              tabTitle = authUser.role === 'owner' ? 'Owner Console' : 'Admin Console';
             else if (route.type === 'web') {
               try {
                 tabTitle = new URL(route.webUrl).hostname.replace(/^www\./, '');
@@ -968,7 +991,11 @@ export default function App() {
                       variant="favicon"
                     />
                   ) : route.type === 'admin' ? (
-                    <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#7C3AED] dark:text-[#C084FC]" />
+                    authUser.role === 'owner' ? (
+                      <Crown className="h-3.5 w-3.5 shrink-0 text-yellow-500 dark:text-yellow-400" />
+                    ) : (
+                      <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-red-600 dark:text-red-400" />
+                    )
                   ) : route.type === 'web' ? (
                     <Globe className="h-3.5 w-3.5 shrink-0 text-[#7C3AED] dark:text-[#C084FC]" />
                   ) : route.type === 'search' ? (
@@ -1346,85 +1373,116 @@ export default function App() {
             {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
 
-          {/* Separate ADMIN Option (Strictly displayed ONLY to authenticated Administrators) */}
-          {authUser.role === 'admin' && (
+          {/* Separate OWNER / ADMIN Console Option (Strictly displayed ONLY to OWNER & ADMIN) */}
+          {hasConsoleAccess && (
             <button
               type="button"
               onClick={openAdminConsole}
-              title="Open Private Admin Control Panel"
-              className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-bold uppercase tracking-wider transition-colors whitespace-nowrap ${
-                parsedRoute.type === 'admin'
-                  ? 'border-red-600 bg-red-600 text-white shadow-xs'
-                  : 'border-red-200 bg-red-50 text-red-600 hover:bg-red-100 dark:border-red-900/70 dark:bg-red-950/50 dark:text-red-400 dark:hover:bg-red-900/60'
+              title={
+                authUser.role === 'owner'
+                  ? 'Open Private Owner Control Panel'
+                  : 'Open Private Admin Control Panel'
+              }
+              className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-extrabold uppercase tracking-wider transition-colors whitespace-nowrap ${
+                authUser.role === 'owner'
+                  ? parsedRoute.type === 'admin'
+                    ? 'border-yellow-500 bg-yellow-400 text-[#1A1205] shadow-xs'
+                    : 'border-yellow-500/60 bg-yellow-400/15 text-yellow-600 hover:bg-yellow-400/25 dark:border-yellow-400/50 dark:bg-yellow-400/15 dark:text-yellow-400 dark:hover:bg-yellow-400/25'
+                  : parsedRoute.type === 'admin'
+                    ? 'border-red-600 bg-red-600 text-white shadow-xs'
+                    : 'border-red-200 bg-red-50 text-red-600 hover:bg-red-100 dark:border-red-900/70 dark:bg-red-950/50 dark:text-red-400 dark:hover:bg-red-900/60'
               }`}
             >
-              <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-              <span>ADMIN</span>
+              {authUser.role === 'owner' ? (
+                <Crown className="h-3.5 w-3.5 shrink-0" />
+              ) : (
+                <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+              )}
+              <span>{authUser.role === 'owner' ? 'OWNER' : 'ADMIN'}</span>
             </button>
           )}
 
           {/* Authenticated Account Control */}
-          <div ref={accountMenuRef} className="relative">
-            <button
-              type="button"
-              onClick={() => {
-                setCreatorOpen(false);
-                setExtensionOpen(false);
-                setAccountMenuOpen((v) => !v);
-              }}
-              aria-expanded={accountMenuOpen}
-              className="inline-flex h-9 items-center gap-2 rounded-full bg-[#F3E8FF] px-3 text-left transition-colors hover:bg-[#E9D5FF] whitespace-nowrap dark:bg-[#2E1D50] dark:hover:bg-[#3A2466]"
-            >
-              {authUser.role === 'admin' ? (
-                <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-red-600 dark:text-red-400" />
-              ) : (
-                <User className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-              )}
-              <div className="leading-tight">
-                <div
-                  className={`text-[9px] font-bold uppercase tracking-wider ${
-                    authUser.role === 'admin'
-                      ? 'text-red-600 dark:text-red-400'
-                      : 'text-emerald-600 dark:text-emerald-400'
-                  }`}
+          {(() => {
+            const roleVisual = getRoleDisplayProps(
+              authUser.role,
+              authUser.roleName,
+              authUser.roleColor
+            );
+            return (
+              <div ref={accountMenuRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCreatorOpen(false);
+                    setExtensionOpen(false);
+                    setAccountMenuOpen((v) => !v);
+                  }}
+                  aria-expanded={accountMenuOpen}
+                  className="inline-flex h-9 items-center gap-2 rounded-full bg-[#F3E8FF] px-3 text-left transition-colors hover:bg-[#E9D5FF] whitespace-nowrap dark:bg-[#2E1D50] dark:hover:bg-[#3A2466]"
                 >
-                  {authUser.role === 'admin' ? 'ADMIN' : 'MEMBER'}
-                </div>
-                <div className="max-w-[96px] truncate text-[11px] font-semibold text-[#1E1033] dark:text-white">
-                  {authUser.username}
-                </div>
-              </div>
-            </button>
-
-            <AnimatePresence>
-              {accountMenuOpen && (
-                <motion.div
-                  role="menu"
-                  initial={{ opacity: 0, y: -8, scale: 0.96 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: -6, scale: 0.96 }}
-                  transition={{ duration: 0.15, ease: 'easeOut' }}
-                  className="absolute right-0 z-50 mt-2.5 w-60 overflow-hidden rounded-2xl border border-[#DDD6FE] bg-white p-2 text-[#1E1033] shadow-2xl dark:border-[#4C2E82] dark:bg-[#1B1230] dark:text-[#F3E8FF]"
-                >
-                  <div className="border-b border-[#EDE9FE] px-3 py-2.5 dark:border-[#2F214F]">
-                    <RankUsernameStack
-                      role={authUser.role}
-                      username={authUser.username}
-                      align="left"
+                  {roleVisual.isOwner ? (
+                    <Crown className="h-3.5 w-3.5 shrink-0 text-yellow-500 dark:text-yellow-400" />
+                  ) : roleVisual.isAdmin ? (
+                    <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-red-600 dark:text-red-400" />
+                  ) : (
+                    <User
+                      className="h-3.5 w-3.5 shrink-0"
+                      style={{ color: roleVisual.hex }}
                     />
+                  )}
+                  <div className="leading-tight">
+                    <div
+                      className={`text-[9px] font-bold uppercase tracking-wider ${roleVisual.textClass}`}
+                      style={roleVisual.textClass ? undefined : { color: roleVisual.hex }}
+                    >
+                      {roleVisual.label}
+                    </div>
+                    <div className="max-w-[96px] truncate text-[11px] font-semibold text-[#1E1033] dark:text-white">
+                      {authUser.username}
+                    </div>
                   </div>
+                </button>
 
-                  <div className="mt-1 space-y-0.5">
-                    {authUser.role === 'admin' && (
-                      <button
-                        type="button"
-                        onClick={openAdminConsole}
-                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-bold uppercase tracking-wider text-red-600 transition-colors hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40"
-                      >
-                        <ShieldCheck className="h-4 w-4 shrink-0" />
-                        <span>ADMIN</span>
-                      </button>
-                    )}
+                <AnimatePresence>
+                  {accountMenuOpen && (
+                    <motion.div
+                      role="menu"
+                      initial={{ opacity: 0, y: -8, scale: 0.96 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: -6, scale: 0.96 }}
+                      transition={{ duration: 0.15, ease: 'easeOut' }}
+                      className="absolute right-0 z-50 mt-2.5 w-60 overflow-hidden rounded-2xl border border-[#DDD6FE] bg-white p-2 text-[#1E1033] shadow-2xl dark:border-[#4C2E82] dark:bg-[#1B1230] dark:text-[#F3E8FF]"
+                    >
+                      <div className="border-b border-[#EDE9FE] px-3 py-2.5 dark:border-[#2F214F]">
+                        <RankUsernameStack
+                          role={authUser.role}
+                          roleName={authUser.roleName}
+                          roleColor={authUser.roleColor}
+                          username={authUser.username}
+                          align="left"
+                        />
+                      </div>
+
+                      <div className="mt-1 space-y-0.5">
+                        {hasConsoleAccess && (
+                          <button
+                            type="button"
+                            onClick={openAdminConsole}
+                            className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-extrabold uppercase tracking-wider transition-colors ${
+                              authUser.role === 'owner'
+                                ? 'text-yellow-600 hover:bg-yellow-50 dark:text-yellow-400 dark:hover:bg-yellow-950/30'
+                                : 'text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40'
+                            }`}
+                          >
+                            {authUser.role === 'owner' ? (
+                              <Crown className="h-4 w-4 shrink-0" />
+                            ) : (
+                              <ShieldCheck className="h-4 w-4 shrink-0" />
+                            )}
+                            <span>{authUser.role === 'owner' ? 'OWNER' : 'ADMIN'}</span>
+                          </button>
+                        )}
 
                     <button
                       type="button"
@@ -1446,11 +1504,13 @@ export default function App() {
                       <LogOut className="h-4 w-4 shrink-0" />
                       <span>Sign Out / Switch Account</span>
                     </button>
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+            );
+          })()}
 
           {/* Top-Right Profile / Creator Button */}
           <div ref={creatorMenuRef} className="relative ml-0.5">
@@ -1703,19 +1763,29 @@ export default function App() {
           </nav>
 
           <div className="space-y-1 border-t border-[#EDE9FE] p-2.5 dark:border-[#34245C]">
-            {authUser.role === 'admin' && (
+            {hasConsoleAccess && (
               <button
                 type="button"
                 onClick={openAdminConsole}
-                title="ADMIN Control Panel"
-                className={`flex w-full items-center gap-3 rounded-full px-3 py-2 text-[13px] font-bold uppercase tracking-wider transition-colors ${
-                  parsedRoute.type === 'admin'
-                    ? 'bg-red-600 text-white shadow-sm'
-                    : 'text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40'
+                title={authUser.role === 'owner' ? 'OWNER Control Panel' : 'ADMIN Control Panel'}
+                className={`flex w-full items-center gap-3 rounded-full px-3 py-2 text-[13px] font-extrabold uppercase tracking-wider transition-colors ${
+                  authUser.role === 'owner'
+                    ? parsedRoute.type === 'admin'
+                      ? 'bg-yellow-400 text-[#1A1205] shadow-sm'
+                      : 'text-yellow-600 hover:bg-yellow-50 dark:text-yellow-400 dark:hover:bg-yellow-950/30'
+                    : parsedRoute.type === 'admin'
+                      ? 'bg-red-600 text-white shadow-sm'
+                      : 'text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40'
                 } ${sidebarCollapsed ? 'justify-center px-0' : ''}`}
               >
-                <ShieldCheck className="h-4 w-4 shrink-0" />
-                {!sidebarCollapsed && <span className="truncate">ADMIN</span>}
+                {authUser.role === 'owner' ? (
+                  <Crown className="h-4 w-4 shrink-0" />
+                ) : (
+                  <ShieldCheck className="h-4 w-4 shrink-0" />
+                )}
+                {!sidebarCollapsed && (
+                  <span className="truncate">{authUser.role === 'owner' ? 'OWNER' : 'ADMIN'}</span>
+                )}
               </button>
             )}
             <button
@@ -1744,20 +1814,21 @@ export default function App() {
           }
         >
           {parsedRoute.type === 'admin' ? (
-            authUser?.role === 'admin' ? (
+            hasConsoleAccess ? (
               <AdminDashboard
                 currentUser={authUser}
                 onSessionExpired={handleSessionExpired}
+                onRolesOrUsersChanged={refreshAuthenticatedUser}
               />
             ) : (
               <div className="flex h-full items-center justify-center bg-[#FAF5FF] p-6 text-center dark:bg-[#140D24]">
                 <div className="max-w-sm rounded-2xl border border-[#DDD6FE] bg-white p-6 dark:border-[#34245C] dark:bg-[#1E1433]">
                   <ShieldAlert className="mx-auto h-9 w-9 text-[#DC2626] dark:text-[#F87171]" />
                   <h2 className="mt-3 font-display text-base font-bold">
-                    Administrator Access Required
+                    Owner or Administrator Access Required
                   </h2>
                   <p className="mt-1.5 text-xs text-[#5B4B7A] dark:text-[#C4B5FD]">
-                    Only authorized administrator accounts can access the Admin Account Console.
+                    Only authorized Owner or Administrator accounts can access this control console.
                   </p>
                   <button
                     type="button"

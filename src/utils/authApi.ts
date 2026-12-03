@@ -1,10 +1,14 @@
 import {
   AdminUserSummary,
   AuthUser,
+  RoleDefinition,
   SavedProfile,
   UserPermission,
   UserStatus,
 } from '../types/auth';
+
+export const BACKEND_STATUS_MESSAGE =
+  'Noventra is currently experiencing an issue with its backend URL (VITE_API_URL). The Owner, Mohamad, is working to resolve the issue. We expect it to be fixed soon. Thank you for your patience!';
 
 // Configurable backend base URL for static hosting like GitHub Pages.
 // Empty string falls back to same-origin relative /api/* paths in local dev / unified hosting.
@@ -34,7 +38,7 @@ export function registerSessionExpiredHandler(
 }
 
 // Remembered accounts on this device store ONLY non-sensitive usernames.
-// Ranks (ADMIN/MEMBER) and statuses are always resolved fresh from the server.
+// Ranks (OWNER/ADMIN/MEMBER/custom) and statuses are always resolved fresh from the server.
 const STORAGE_SAVED_USERNAMES = 'noventra_saved_accounts_v1';
 
 export function loadSavedUsernames(): string[] {
@@ -126,12 +130,17 @@ async function apiRequest<T>(
     headers['Content-Type'] = 'application/json';
   }
 
-  const res = await fetch(targetUrl, {
-    method: options.method || 'GET',
-    credentials: 'include',
-    headers,
-    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-  });
+  let res: Response;
+  try {
+    res = await fetch(targetUrl, {
+      method: options.method || 'GET',
+      credentials: 'include',
+      headers,
+      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+    });
+  } catch {
+    throw new Error(BACKEND_STATUS_MESSAGE);
+  }
 
   const contentType = res.headers.get('content-type') || '';
   const data = (
@@ -139,12 +148,12 @@ async function apiRequest<T>(
   ) as T & { error?: string };
 
   if (!res.ok) {
-    if (res.status === 405 || (!RAW_API_BASE_URL && contentType.includes('text/html'))) {
-      throw new Error(
-        RAW_API_BASE_URL
-          ? `Backend endpoint rejected this request (HTTP ${res.status}). Check your VITE_API_URL server configuration.`
-          : 'Backend server URL (VITE_API_URL) is not configured for static hosting. Deploy the Express server and set VITE_API_URL.'
-      );
+    if (
+      res.status === 405 ||
+      (!contentType.includes('application/json') &&
+        (res.status === 404 || res.status >= 502 || !RAW_API_BASE_URL))
+    ) {
+      throw new Error(BACKEND_STATUS_MESSAGE);
     }
     if (
       res.status === 401 &&
@@ -155,7 +164,7 @@ async function apiRequest<T>(
       inMemorySessionToken = null;
       sessionExpiredHandler?.(data.error || 'Your session expired. Please sign in again.');
     }
-    throw new Error(data.error || `Request failed (${res.status})`);
+    throw new Error(data.error || 'Unable to complete this request right now. Please try again.');
   }
   return data;
 }
@@ -165,14 +174,24 @@ export async function fetchBootstrapStatus(): Promise<{ unclaimedAdmins: string[
 }
 
 export async function fetchCurrentUser(): Promise<{ user: AuthUser | null; error?: string }> {
-  const res = await fetch(resolveApiUrl('/api/auth/me'), {
-    method: 'GET',
-    credentials: 'include',
-    headers: {
-      'X-Requested-With': 'Noventra-Client',
-      ...(inMemorySessionToken ? { Authorization: `Bearer ${inMemorySessionToken}` } : {}),
-    },
-  });
+  let res: Response;
+  try {
+    res = await fetch(resolveApiUrl('/api/auth/me'), {
+      method: 'GET',
+      credentials: 'include',
+      headers: {
+        'X-Requested-With': 'Noventra-Client',
+        ...(inMemorySessionToken ? { Authorization: `Bearer ${inMemorySessionToken}` } : {}),
+      },
+    });
+  } catch {
+    inMemorySessionToken = null;
+    return {
+      user: null,
+      error: BACKEND_STATUS_MESSAGE,
+    };
+  }
+
   const contentType = res.headers.get('content-type') || '';
   const data = (
     contentType.includes('application/json') ? await res.json().catch(() => ({})) : {}
@@ -180,16 +199,26 @@ export async function fetchCurrentUser(): Promise<{ user: AuthUser | null; error
 
   if (!res.ok) {
     inMemorySessionToken = null;
-    if ((res.status === 404 || res.status === 405) && !contentType.includes('application/json')) {
+    if (
+      (res.status === 404 || res.status === 405 || res.status >= 502) &&
+      !contentType.includes('application/json')
+    ) {
       return {
         user: null,
-        error: RAW_API_BASE_URL
-          ? 'Unable to reach the Noventra authentication API at VITE_API_URL.'
-          : 'Backend server URL (VITE_API_URL) is not configured yet for static hosting.',
+        error: BACKEND_STATUS_MESSAGE,
       };
     }
     return { user: null, error: data.error };
   }
+
+  if (!contentType.includes('application/json')) {
+    inMemorySessionToken = null;
+    return {
+      user: null,
+      error: BACKEND_STATUS_MESSAGE,
+    };
+  }
+
   return { user: data.user ?? null };
 }
 
@@ -282,14 +311,65 @@ export async function changeOwnPassword(
 export async function fetchAdminUsers(
   query: string,
   status: 'all' | UserStatus
-): Promise<{ users: AuthUser[]; summary: AdminUserSummary }> {
+): Promise<{ users: AuthUser[]; roles: RoleDefinition[]; summary: AdminUserSummary }> {
   const params = new URLSearchParams();
   if (query.trim()) params.set('q', query.trim());
   if (status !== 'all') params.set('status', status);
   const qs = params.toString();
-  return apiRequest<{ users: AuthUser[]; summary: AdminUserSummary }>(
+  return apiRequest<{ users: AuthUser[]; roles: RoleDefinition[]; summary: AdminUserSummary }>(
     `/api/admin/users${qs ? `?${qs}` : ''}`
   );
+}
+
+export async function fetchAdminRoles(): Promise<RoleDefinition[]> {
+  const data = await apiRequest<{ roles: RoleDefinition[] }>('/api/admin/roles');
+  return data.roles || [];
+}
+
+export async function createCustomRoleApi(payload: {
+  name: string;
+  color: string;
+  permissions: UserPermission[];
+}): Promise<RoleDefinition> {
+  const data = await apiRequest<{ role: RoleDefinition }>('/api/admin/roles', {
+    method: 'POST',
+    body: payload,
+  });
+  return data.role;
+}
+
+export async function updateRoleApi(
+  roleId: string,
+  payload: { name?: string; color?: string; permissions?: UserPermission[] }
+): Promise<RoleDefinition> {
+  const data = await apiRequest<{ role: RoleDefinition }>(
+    `/api/admin/roles/${encodeURIComponent(roleId)}`,
+    {
+      method: 'PATCH',
+      body: payload,
+    }
+  );
+  return data.role;
+}
+
+export async function deleteCustomRoleApi(roleId: string): Promise<void> {
+  await apiRequest<{ ok: boolean }>(`/api/admin/roles/${encodeURIComponent(roleId)}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function ownerAssignUserRoleApi(
+  userId: string,
+  roleId: string
+): Promise<AuthUser> {
+  const data = await apiRequest<{ user: AuthUser }>(
+    `/api/admin/users/${encodeURIComponent(userId)}/role`,
+    {
+      method: 'PATCH',
+      body: { roleId },
+    }
+  );
+  return data.user;
 }
 
 export async function adminSetUserStatus(

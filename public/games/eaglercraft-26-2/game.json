@@ -9,5 +9,6 @@
   "accentColor": "#15803D",
   "iconType": "eaglercraft",
   "year": "2026",
-  "thumbnailUrl": "/logos/eaglercraft-26-2.png"
+  "thumbnailUrl": "/logos/eaglercraft-26-2.png",
+  "useProxy": true
 }

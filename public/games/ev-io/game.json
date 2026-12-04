@@ -8,5 +8,6 @@
   "accentColor": "#06B6D4",
   "iconType": "ev-io",
   "year": "2026",
-  "thumbnailUrl": "/logos/ev-io.png"
+  "thumbnailUrl": "/logos/ev-io.png",
+  "useProxy": true
 }

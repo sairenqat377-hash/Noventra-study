@@ -8,5 +8,6 @@
   "accentColor": "#4F46E5",
   "iconType": "custom",
   "year": "2026",
-  "thumbnailUrl": "/logos/gats-io.png"
+  "thumbnailUrl": "/logos/gats-io.png",
+  "useProxy": true
 }

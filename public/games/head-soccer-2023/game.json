@@ -8,5 +8,6 @@
   "accentColor": "#10B981",
   "iconType": "soccer",
   "year": "2026",
-  "thumbnailUrl": "/logos/head-soccer-2023.jpg"
+  "thumbnailUrl": "/logos/head-soccer-2023.jpg",
+  "useProxy": true
 }

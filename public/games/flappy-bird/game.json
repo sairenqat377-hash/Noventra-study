@@ -8,5 +8,6 @@
   "accentColor": "#EAB308",
   "iconType": "custom",
   "year": "2026",
-  "thumbnailUrl": "/logos/flappy-bird.png"
+  "thumbnailUrl": "/logos/flappy-bird.png",
+  "useProxy": true
 }

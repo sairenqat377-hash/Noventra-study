@@ -8,5 +8,6 @@
   "accentColor": "#3B82F6",
   "iconType": "1v1-lol",
   "year": "2026",
-  "thumbnailUrl": "/logos/1v1-lol.jpg"
+  "thumbnailUrl": "/logos/1v1-lol.jpg",
+  "useProxy": true
 }

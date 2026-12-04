@@ -8,5 +8,6 @@
   "accentColor": "#475569",
   "iconType": "dino",
   "year": "2026",
-  "thumbnailUrl": "/logos/chrome-dino.png"
+  "thumbnailUrl": "/logos/chrome-dino.png",
+  "useProxy": true
 }

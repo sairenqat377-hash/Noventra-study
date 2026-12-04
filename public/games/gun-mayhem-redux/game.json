@@ -8,5 +8,6 @@
   "accentColor": "#B45309",
   "iconType": "custom",
   "year": "2026",
-  "thumbnailUrl": "/logos/gun-mayhem-redux.png"
+  "thumbnailUrl": "/logos/gun-mayhem-redux.png",
+  "useProxy": true
 }

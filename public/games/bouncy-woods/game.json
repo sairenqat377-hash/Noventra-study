@@ -8,5 +8,6 @@
   "accentColor": "#15803D",
   "iconType": "custom",
   "year": "2026",
-  "thumbnailUrl": "/logos/bouncy-woods.png"
+  "thumbnailUrl": "/logos/bouncy-woods.png",
+  "useProxy": true
 }

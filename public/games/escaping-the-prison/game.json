@@ -1,6 +1,6 @@
 {
   "id": "escaping-the-prison",
-  "title": "Escaping the Prison",
+  "title": "Henry Stickmin: Escaping the Prison",
   "category": "Adventure",
   "description": "Help Henry Stickmin break out with hilarious gadgets and multiple branching endings.",
   "controls": "Mouse click choices",
@@ -8,5 +8,6 @@
   "accentColor": "#475569",
   "iconType": "custom",
   "year": "2026",
-  "thumbnailUrl": "/logos/escaping-the-prison.png"
+  "thumbnailUrl": "/logos/escaping-the-prison.png",
+  "useProxy": true
 }

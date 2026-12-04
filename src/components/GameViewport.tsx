@@ -1,8 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  Check,
-  Copy,
   ExternalLink,
   Maximize2,
   Minimize2,
@@ -20,6 +18,8 @@ interface GameViewportProps {
   isFullscreen: boolean;
   unblockerSettings: UnblockerSettings;
   backendAvailable: boolean;
+  proxyTicket?: string | null;
+  cinemaDimmer?: boolean;
   onReload: () => void;
   onToggleFullscreen: () => void;
   onOpenAddModal: () => void;
@@ -41,6 +41,8 @@ export const GameViewport: React.FC<GameViewportProps> = ({
   isFullscreen,
   unblockerSettings,
   backendAvailable,
+  proxyTicket = null,
+  cinemaDimmer = false,
   onReload,
   onToggleFullscreen,
   onOpenAddModal,
@@ -48,14 +50,10 @@ export const GameViewport: React.FC<GameViewportProps> = ({
 }) => {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [forceLoadShell, setForceLoadShell] = useState(false);
-  const [forceEmbed, setForceEmbed] = useState(false);
-  const [copiedUrl, setCopiedUrl] = useState(false);
   const [frameOverride, setFrameOverride] = useState<'auto' | 'proxy' | 'direct'>('auto');
 
   useEffect(() => {
     setForceLoadShell(false);
-    setForceEmbed(false);
-    setCopiedUrl(false);
     setFrameOverride('auto');
   }, [game.id]);
 
@@ -87,7 +85,6 @@ export const GameViewport: React.FC<GameViewportProps> = ({
   const isHtmlGame = Boolean(game.htmlContent);
   const isRemote = !isHtmlGame && isRemoteHttpUrl(game.iframeUrl);
   const isEmptySitesShell = !isHtmlGame && isGoogleSitesShellUrl(game.iframeUrl) && !forceLoadShell;
-  const showExternalLauncher = !isHtmlGame && isRemote && Boolean(game.externalLaunch) && !forceEmbed;
 
   const { src: resolvedSrc, viaProxy } = useMemo(
     () =>
@@ -97,21 +94,11 @@ export const GameViewport: React.FC<GameViewportProps> = ({
         backendAvailable,
         frameOverride === 'auto' ? undefined : frameOverride
       ),
-    [game, unblockerSettings, backendAvailable, frameOverride]
+    [game, unblockerSettings, backendAvailable, frameOverride, proxyTicket]
   );
 
   const canProxy =
     backendAvailable || Boolean(unblockerSettings.customGateway.trim());
-
-  const handleCopyUrl = async () => {
-    try {
-      await navigator.clipboard.writeText(game.iframeUrl);
-      setCopiedUrl(true);
-      window.setTimeout(() => setCopiedUrl(false), 1800);
-    } catch {
-      // Ignore clipboard failures
-    }
-  };
 
   return (
     <div className="flex h-full w-full flex-col bg-[#F5F0FF] dark:bg-[#130C21]">
@@ -142,13 +129,10 @@ export const GameViewport: React.FC<GameViewportProps> = ({
             <div className="flex items-center rounded-lg bg-[#F3E8FF] p-0.5 dark:bg-[#120B21]">
               <button
                 type="button"
-                onClick={() => {
-                  setForceEmbed(true);
-                  setFrameOverride('proxy');
-                }}
+                onClick={() => setFrameOverride('proxy')}
                 title="Load through Noventra Unblocker Extension"
                 className={`inline-flex items-center gap-1 whitespace-nowrap rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                  !showExternalLauncher && viaProxy
+                  viaProxy
                     ? 'bg-[#7C3AED] text-white shadow-xs'
                     : 'text-[#5B4B7A] hover:text-[#1E1033] dark:text-[#C4B5FD] dark:hover:text-white'
                 }`}
@@ -158,13 +142,10 @@ export const GameViewport: React.FC<GameViewportProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setForceEmbed(true);
-                  setFrameOverride('direct');
-                }}
+                onClick={() => setFrameOverride('direct')}
                 title="Load direct frame without proxy"
                 className={`whitespace-nowrap rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                  !showExternalLauncher && !viaProxy
+                  !viaProxy
                     ? 'bg-[#7C3AED] text-white shadow-xs'
                     : 'text-[#5B4B7A] hover:text-[#1E1033] dark:text-[#C4B5FD] dark:hover:text-white'
                 }`}
@@ -219,75 +200,12 @@ export const GameViewport: React.FC<GameViewportProps> = ({
         </div>
       </div>
 
-      <div className="relative flex-1 overflow-hidden">
-        {showExternalLauncher ? (
-          <div className="flex h-full w-full items-center justify-center overflow-y-auto p-6">
-            <div className="w-full max-w-lg rounded-3xl border border-[#DDD6FE] bg-white p-7 text-[#1E1033] shadow-xl dark:border-[#4C2E82] dark:bg-[#1B1230] dark:text-[#F3E8FF]">
-              <div className="flex items-center gap-4">
-                <div className="h-16 w-16 shrink-0 overflow-hidden rounded-2xl border border-[#DDD6FE] bg-[#120A24] shadow-md dark:border-[#3E2A6E]">
-                  <GameArtwork
-                    iconType={game.iconType}
-                    accentColor={game.accentColor}
-                    title={game.title}
-                    thumbnailUrl={game.thumbnailUrl}
-                    variant="card"
-                  />
-                </div>
-                <div className="min-w-0">
-                  <div className="text-[11px] font-bold tracking-wider text-[#7C3AED] uppercase dark:text-[#C084FC]">
-                    {game.category} · Direct Web App
-                  </div>
-                  <h2 className="mt-0.5 truncate font-display text-xl font-bold">
-                    {game.title}
-                  </h2>
-                  <p className="mt-1 truncate font-mono text-[11px] text-[#6B5B8A] dark:text-[#A78BFA]">
-                    {game.iframeUrl}
-                  </p>
-                </div>
-              </div>
-
-              <p className="mt-4 text-xs leading-relaxed text-[#4C3D6E] dark:text-[#DDD6FE]">
-                {game.description}
-              </p>
-
-              <div className="mt-4 rounded-xl border border-[#EDE9FE] bg-[#FAF5FF] px-3.5 py-2.5 text-[11px] leading-relaxed text-[#5B4B7A] dark:border-[#2F214F] dark:bg-[#130C21] dark:text-[#C4B5FD]">
-                {game.title} requires its official domain for login security, camera/voice chat, and SPA routing (embedded frames or URL proxies trigger 404 or &ldquo;Something went wrong&rdquo; screens). Launch directly in a dedicated tab for the full working experience.
-              </div>
-
-              <div className="mt-5 flex flex-wrap items-center gap-2.5">
-                <a
-                  href={game.iframeUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#7C3AED] px-5 py-2.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-[#6D28D9]"
-                >
-                  <span>Open {game.title}</span>
-                  <ExternalLink className="h-3.5 w-3.5" />
-                </a>
-
-                <button
-                  type="button"
-                  onClick={handleCopyUrl}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#DDD6FE] bg-white px-3.5 py-2.5 text-xs font-semibold text-[#4C1D95] hover:bg-[#F3E8FF] dark:border-[#3E2A6E] dark:bg-[#23193D] dark:text-[#E9D5FF] dark:hover:bg-[#2E1D50]"
-                >
-                  {copiedUrl ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
-                  {copiedUrl ? 'Copied' : 'Copy Link'}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setForceEmbed(true);
-                    setFrameOverride('direct');
-                  }}
-                  className="rounded-xl border border-[#DDD6FE] px-3.5 py-2.5 text-xs font-medium text-[#5B4B7A] hover:bg-[#F3E8FF] dark:border-[#3E2A6E] dark:text-[#C4B5FD] dark:hover:bg-[#2E1D50]"
-                >
-                  Try Frame
-                </button>
-              </div>
-            </div>
-          </div>
-        ) : isEmptySitesShell ? (
+      <div
+        className={`relative flex-1 overflow-hidden transition-all duration-300 ${
+          cinemaDimmer ? 'bg-black p-3 sm:p-5' : ''
+        }`}
+      >
+        {isEmptySitesShell ? (
           <div className="flex h-full w-full items-center justify-center overflow-y-auto p-6">
             <div className="w-full max-w-lg rounded-2xl border border-[#DDD6FE] bg-white p-6 text-[#1E1033] shadow-lg dark:border-[#4C2E82] dark:bg-[#1E1433] dark:text-[#F3E8FF]">
               <div className="flex items-start gap-3">
@@ -345,7 +263,9 @@ export const GameViewport: React.FC<GameViewportProps> = ({
             sandbox={game.sandbox}
             allowFullScreen
             onLoad={focusIframe}
-            className="h-full w-full overflow-auto border-0 bg-white dark:bg-[#130C21]"
+            className={`h-full w-full overflow-auto border-0 bg-white dark:bg-[#130C21] ${
+              cinemaDimmer ? 'rounded-xl shadow-[0_0_50px_rgba(6,182,212,0.22)] ring-1 ring-white/15' : ''
+            }`}
             allow="fullscreen; autoplay; pointer-lock; gamepad; clipboard-read; clipboard-write"
           />
         )}

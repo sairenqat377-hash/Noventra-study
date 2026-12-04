@@ -8,5 +8,6 @@
   "accentColor": "#B45309",
   "iconType": "yohoho",
   "year": "2026",
-  "thumbnailUrl": "/logos/yohoho-io.jpg"
+  "thumbnailUrl": "/logos/yohoho-io.jpg",
+  "useProxy": true
 }

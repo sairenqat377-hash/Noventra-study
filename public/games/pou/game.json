@@ -8,5 +8,6 @@
   "accentColor": "#A16207",
   "iconType": "custom",
   "year": "2026",
-  "thumbnailUrl": "/logos/pou.png"
+  "thumbnailUrl": "/logos/pou.png",
+  "useProxy": true
 }

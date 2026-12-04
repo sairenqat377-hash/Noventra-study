@@ -8,5 +8,6 @@
   "accentColor": "#D97706",
   "iconType": "mr-bullet",
   "year": "2026",
-  "thumbnailUrl": "/logos/mr-bullet.jpg"
+  "thumbnailUrl": "/logos/mr-bullet.jpg",
+  "useProxy": true
 }

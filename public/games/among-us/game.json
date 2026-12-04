@@ -8,5 +8,6 @@
   "accentColor": "#DC2626",
   "iconType": "custom",
   "year": "2026",
-  "thumbnailUrl": "/logos/among-us.png"
+  "thumbnailUrl": "/logos/among-us.png",
+  "useProxy": true
 }

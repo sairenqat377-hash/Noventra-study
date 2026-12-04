@@ -25,6 +25,11 @@ import {
   KeyRound,
   ShieldAlert,
   Crown,
+  Palette,
+  Dices,
+  BookmarkCheck,
+  Clapperboard,
+  EyeOff,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -51,11 +56,14 @@ import {
 } from './components/AccountSelectScreen';
 import { AccountModal } from './components/AccountModal';
 import { AdminDashboard } from './components/AdminDashboard';
+import { StaffConsole } from './components/StaffConsole';
+import { CosmicTheme } from './components/LivelyBackground';
 import {
   authFetch,
   fetchCurrentUser,
   getApiBaseUrl,
   logoutSession,
+  refreshProxyTicket,
   registerSessionExpiredHandler,
   rememberSavedUsername,
   removeSavedUsername,
@@ -72,6 +80,17 @@ const STORAGE_CUSTOM_GAMES = 'noventra_custom_items_v1';
 const STORAGE_DELETED_ITEMS = 'noventra_deleted_items_v1';
 const STORAGE_THEME = 'noventra_theme_v1';
 const STORAGE_ENGINE = 'noventra_search_engine_v1';
+const STORAGE_COSMIC_THEME = 'noventra_cosmic_theme_v1';
+const STORAGE_CLOAK_PRESET = 'noventra_cloak_preset_v1';
+const STORAGE_SAVED_WORKSPACE = 'noventra_workspace_tabs_v1';
+
+type CloakPreset = 'none' | 'docs' | 'classroom' | 'wikipedia';
+const CLOAK_TITLES: Record<CloakPreset, string> = {
+  none: '',
+  docs: 'Google Docs',
+  classroom: 'Home - Classroom',
+  wikipedia: 'Wikipedia, the free encyclopedia',
+};
 
 const NEWTAB_URL = 'noventra://newtab';
 const SIDEBAR_SECTIONS: Array<Exclude<NavSection, 'Home'>> = [
@@ -96,9 +115,13 @@ function parseTabRoute(url: string):
   | { type: 'item'; id: string }
   | { type: 'search'; query: string; engine: SearchEngine }
   | { type: 'web'; webUrl: string }
-  | { type: 'admin' } {
+  | { type: 'admin' }
+  | { type: 'staff' } {
   if (url === 'noventra://admin') {
     return { type: 'admin' };
+  }
+  if (url === 'noventra://staff') {
+    return { type: 'staff' };
   }
 
   if (url.startsWith('noventra://web?')) {
@@ -242,6 +265,48 @@ export default function App() {
   const accountMenuRef = useRef<HTMLDivElement>(null);
   const hasRestoredRouteRef = useRef(false);
 
+  const [proxyTicket, setProxyTicket] = useState<string | null>(null);
+  const [perksMenuOpen, setPerksMenuOpen] = useState(false);
+  const perksMenuRef = useRef<HTMLDivElement>(null);
+  const [cosmicTheme, setCosmicTheme] = useState<CosmicTheme>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_COSMIC_THEME);
+      if (
+        saved === 'violet' ||
+        saved === 'cyan' ||
+        saved === 'crimson' ||
+        saved === 'emerald' ||
+        saved === 'gold'
+      ) {
+        return saved;
+      }
+      return 'violet';
+    } catch {
+      return 'violet';
+    }
+  });
+  const [cloakPreset, setCloakPreset] = useState<CloakPreset>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_CLOAK_PRESET);
+      if (saved === 'docs' || saved === 'classroom' || saved === 'wikipedia') {
+        return saved;
+      }
+      return 'none';
+    } catch {
+      return 'none';
+    }
+  });
+  const [cinemaDimmer, setCinemaDimmer] = useState(false);
+  const [savedWorkspaceCount, setSavedWorkspaceCount] = useState<number>(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_SAVED_WORKSPACE);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.length : 0;
+    } catch {
+      return 0;
+    }
+  });
+
   const triggerEntrySplash = (statusText = 'Preparing your Noventra workspace...') => {
     if (splashTimerRef.current !== null) {
       window.clearTimeout(splashTimerRef.current);
@@ -357,6 +422,7 @@ export default function App() {
   useEffect(() => {
     if (!authUser) {
       setBackendAvailable(false);
+      setProxyTicket(null);
       return;
     }
     let cancelled = false;
@@ -375,8 +441,30 @@ export default function App() {
     };
   }, [authUser?.id]);
 
+  // Keep scoped iframe proxy ticket fresh for cookie-restricted school Chromebooks
   useEffect(() => {
-    if (!creatorOpen && !extensionOpen && !accountMenuOpen) return;
+    if (
+      !authUser ||
+      (authUser.role !== 'owner' && !authUser.permissions.includes('unblocker'))
+    ) {
+      setProxyTicket(null);
+      return;
+    }
+    let cancelled = false;
+    const syncTicket = async () => {
+      const t = await refreshProxyTicket();
+      if (!cancelled) setProxyTicket(t);
+    };
+    syncTicket();
+    const timer = window.setInterval(syncTicket, 45 * 60 * 1000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [authUser?.id, authUser?.role, authUser?.permissions.join(',')]);
+
+  useEffect(() => {
+    if (!creatorOpen && !extensionOpen && !accountMenuOpen && !perksMenuOpen) return;
     const handleOutside = (e: MouseEvent) => {
       if (
         creatorOpen &&
@@ -399,12 +487,20 @@ export default function App() {
       ) {
         setAccountMenuOpen(false);
       }
+      if (
+        perksMenuOpen &&
+        perksMenuRef.current &&
+        !perksMenuRef.current.contains(e.target as Node)
+      ) {
+        setPerksMenuOpen(false);
+      }
     };
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setCreatorOpen(false);
         setExtensionOpen(false);
         setAccountMenuOpen(false);
+        setPerksMenuOpen(false);
       }
     };
     document.addEventListener('mousedown', handleOutside);
@@ -413,7 +509,7 @@ export default function App() {
       document.removeEventListener('mousedown', handleOutside);
       document.removeEventListener('keydown', handleEsc);
     };
-  }, [creatorOpen, extensionOpen, accountMenuOpen]);
+  }, [creatorOpen, extensionOpen, accountMenuOpen, perksMenuOpen]);
 
   useEffect(() => {
     if (!activeTabId && tabs.length > 0) {
@@ -447,6 +543,22 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem(STORAGE_DELETED_ITEMS, JSON.stringify(deletedIds));
   }, [deletedIds]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_COSMIC_THEME, cosmicTheme);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [cosmicTheme]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_CLOAK_PRESET, cloakPreset);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [cloakPreset]);
 
   useEffect(() => {
     if (splashVisible && !loading && minSplashDone) {
@@ -597,13 +709,37 @@ export default function App() {
     return allItems.find((g) => g.id === parsedRoute.id) || null;
   }, [parsedRoute, allItems]);
 
+  const isOwnerUser = authUser?.role === 'owner';
+  const isStaffUser = authUser?.role === 'admin';
+
+  const hasPermission = (perm: UserPermission): boolean => {
+    if (!authUser) return false;
+    if (authUser.role === 'owner') return true;
+    return authUser.permissions.includes(perm);
+  };
+
+  const hasThemesPerk = hasPermission('special_themes');
+  const hasVipFlairPerk = hasPermission('special_fx');
+  const hasShortcutsPerk = hasPermission('special_shortcuts');
+  const hasTheaterPerk = hasPermission('special_theater');
+  const hasGatewayPerk = hasPermission('special_gateway');
+  const hasAnySpecialToolbarPerk = hasThemesPerk || hasTheaterPerk || hasGatewayPerk;
+  const effectiveCosmicTheme: CosmicTheme = hasThemesPerk ? cosmicTheme : 'violet';
+  const effectiveCloakPreset: CloakPreset = hasTheaterPerk ? cloakPreset : 'none';
+  const effectiveCinemaDimmer = hasTheaterPerk && cinemaDimmer;
+
   useEffect(() => {
     setOmniboxValue(parsedRoute.type === 'web' ? parsedRoute.webUrl : currentUrl);
+    if (effectiveCloakPreset !== 'none') {
+      document.title = CLOAK_TITLES[effectiveCloakPreset];
+      return;
+    }
     if (activeItem) {
       document.title = `${activeItem.title} - Noventra`;
     } else if (parsedRoute.type === 'admin') {
-      document.title =
-        authUser?.role === 'owner' ? 'Owner Console - Noventra' : 'Admin Console - Noventra';
+      document.title = 'Owner Console - Noventra';
+    } else if (parsedRoute.type === 'staff') {
+      document.title = 'Admin Hub - Noventra';
     } else if (parsedRoute.type === 'web') {
       document.title = `${parsedRoute.webUrl} - Noventra`;
     } else if (parsedRoute.type === 'search') {
@@ -613,7 +749,7 @@ export default function App() {
     } else {
       document.title = 'New Tab - Noventra';
     }
-  }, [currentUrl, activeItem, parsedRoute, authUser?.role]);
+  }, [currentUrl, activeItem, parsedRoute, effectiveCloakPreset]);
 
   useEffect(() => {
     if (!authUser || !hasRestoredRouteRef.current) return;
@@ -623,22 +759,56 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [authUser, currentUrl]);
 
-  const hasConsoleAccess = Boolean(
-    authUser && (authUser.role === 'owner' || authUser.role === 'admin')
-  );
-
-  const hasPermission = (perm: UserPermission): boolean => {
-    if (!authUser) return false;
-    if (authUser.role === 'owner') return true;
-    return authUser.permissions.includes(perm);
+  const openRoleConsole = () => {
+    setAccountMenuOpen(false);
+    if (!activeTab) return;
+    if (isOwnerUser) {
+      navigateTab(activeTab.tabId, 'noventra://admin');
+    } else if (isStaffUser) {
+      navigateTab(activeTab.tabId, 'noventra://staff');
+    }
   };
 
-  const openAdminConsole = () => {
-    if (!hasConsoleAccess) return;
-    setAccountMenuOpen(false);
-    if (activeTab) {
-      navigateTab(activeTab.tabId, 'noventra://admin');
+  const handleSaveWorkspaceTabs = () => {
+    const urls = tabs
+      .map((t) => t.history[t.historyIndex])
+      .filter((u) => typeof u === 'string' && u.startsWith('noventra://'))
+      .slice(0, 12);
+    try {
+      localStorage.setItem(STORAGE_SAVED_WORKSPACE, JSON.stringify(urls));
+      setSavedWorkspaceCount(urls.length);
+    } catch {
+      // Ignore storage issues
     }
+  };
+
+  const handleRestoreWorkspaceTabs = () => {
+    try {
+      const raw = localStorage.getItem(STORAGE_SAVED_WORKSPACE);
+      const parsed = raw ? JSON.parse(raw) : [];
+      if (!Array.isArray(parsed) || parsed.length === 0) return;
+      const validUrls = parsed.filter(
+        (u): u is string => typeof u === 'string' && u.startsWith('noventra://')
+      );
+      if (validUrls.length === 0) return;
+      const restored = validUrls.map((u) => createTab(u));
+      setTabs(restored);
+      setActiveTabId(restored[0].tabId);
+      setPerksMenuOpen(false);
+    } catch {
+      // Ignore malformed stored tabs
+    }
+  };
+
+  const handleSpinRandomGame = () => {
+    const gamesOnly = allItems.filter((i) => (i.section || 'Games') === 'Games');
+    if (gamesOnly.length > 0) {
+      const pick = gamesOnly[Math.floor(Math.random() * gamesOnly.length)];
+      openItem(pick, false);
+    } else {
+      selectSection('Games');
+    }
+    setPerksMenuOpen(false);
   };
 
   const refreshAuthenticatedUser = async () => {
@@ -672,6 +842,7 @@ export default function App() {
     setAccountMenuOpen(false);
     setAccountModalOpen(false);
     setExtensionOpen(false);
+    setPerksMenuOpen(false);
     setCreatorOpen(false);
     setAddModalOpen(false);
     setPendingDeleteItem(null);
@@ -680,6 +851,7 @@ export default function App() {
     setSplashVisible(false);
     setBuiltInItems([]);
     setBackendAvailable(false);
+    setProxyTicket(null);
     setError(null);
     setAuthUser(null);
     setAuthScreenMessage(null);
@@ -692,6 +864,7 @@ export default function App() {
     setAccountMenuOpen(false);
     setAccountModalOpen(false);
     setExtensionOpen(false);
+    setPerksMenuOpen(false);
     setCreatorOpen(false);
     setAddModalOpen(false);
     setPendingDeleteItem(null);
@@ -699,6 +872,7 @@ export default function App() {
     setSplashVisible(false);
     setBuiltInItems([]);
     setBackendAvailable(false);
+    setProxyTicket(null);
     setError(null);
     setAuthUser(null);
     setAuthScreenMessage(msg || 'Your session expired. Please sign in again.');
@@ -826,7 +1000,11 @@ export default function App() {
     }
 
     if (raw.startsWith('noventra://')) {
-      if (raw.toLowerCase() === 'noventra://admin' && !hasConsoleAccess) {
+      if (raw.toLowerCase() === 'noventra://admin' && !isOwnerUser) {
+        navigateTab(activeTab.tabId, isStaffUser ? 'noventra://staff' : NEWTAB_URL);
+        return;
+      }
+      if (raw.toLowerCase() === 'noventra://staff' && !isOwnerUser && !isStaffUser) {
         navigateTab(activeTab.tabId, NEWTAB_URL);
         return;
       }
@@ -994,7 +1172,9 @@ export default function App() {
             let tabTitle = 'New Tab';
             if (tabItem) tabTitle = tabItem.title;
             else if (route.type === 'admin')
-              tabTitle = authUser.role === 'owner' ? 'Owner Console' : 'Admin Console';
+              tabTitle = 'Owner Console';
+            else if (route.type === 'staff')
+              tabTitle = 'Admin Hub';
             else if (route.type === 'web') {
               try {
                 tabTitle = new URL(route.webUrl).hostname.replace(/^www\./, '');
@@ -1030,11 +1210,9 @@ export default function App() {
                       variant="favicon"
                     />
                   ) : route.type === 'admin' ? (
-                    authUser.role === 'owner' ? (
-                      <Crown className="h-3.5 w-3.5 shrink-0 text-yellow-500 dark:text-yellow-400" />
-                    ) : (
-                      <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-red-600 dark:text-red-400" />
-                    )
+                    <Crown className="h-3.5 w-3.5 shrink-0 text-yellow-500 dark:text-yellow-400" />
+                  ) : route.type === 'staff' ? (
+                    <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-red-600 dark:text-red-400" />
                   ) : route.type === 'web' ? (
                     <Globe className="h-3.5 w-3.5 shrink-0 text-[#7C3AED] dark:text-[#C084FC]" />
                   ) : route.type === 'search' ? (
@@ -1348,29 +1526,200 @@ export default function App() {
                       </div>
                     </div>
 
-                    <div>
-                      <label className="mb-1 block text-[11px] font-semibold text-[#5B4B7A] dark:text-[#C4B5FD]">
-                        Custom Proxy Gateway (optional)
-                      </label>
-                      <input
-                        type="url"
-                        value={unblockerSettings.customGateway}
-                        onChange={(e) =>
-                          setUnblockerSettings((prev) => ({
-                            ...prev,
-                            customGateway: e.target.value,
-                          }))
-                        }
-                        placeholder="https://your-proxy.example/api/web?url="
-                        className="w-full rounded-lg border border-[#DDD6FE] bg-[#FAF5FF] px-2.5 py-1.5 font-mono text-[11px] outline-none focus:border-[#7C3AED] dark:border-[#3E2A6E] dark:bg-[#120B21] dark:text-white"
-                      />
-                    </div>
+                    {hasGatewayPerk ? (
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold text-[#5B4B7A] dark:text-[#C4B5FD]">
+                          Custom Proxy Gateway (SPECIAL Perk)
+                        </label>
+                        <input
+                          type="url"
+                          value={unblockerSettings.customGateway}
+                          onChange={(e) =>
+                            setUnblockerSettings((prev) => ({
+                              ...prev,
+                              customGateway: e.target.value,
+                            }))
+                          }
+                          placeholder="https://your-proxy.example/api/web?url="
+                          className="w-full rounded-lg border border-[#DDD6FE] bg-[#FAF5FF] px-2.5 py-1.5 font-mono text-[11px] outline-none focus:border-[#7C3AED] dark:border-[#3E2A6E] dark:bg-[#120B21] dark:text-white"
+                        />
+                      </div>
+                    ) : (
+                      <div className="rounded-lg border border-[#EDE9FE] bg-[#FAF5FF] px-2.5 py-2 text-[11px] text-[#6B5B8A] dark:border-[#2F214F] dark:bg-[#120B21] dark:text-[#A78BFA]">
+                        Custom Proxy Gateways &amp; Workspace Presets require the{' '}
+                        <span className="font-semibold text-cyan-600 dark:text-cyan-400">
+                          SPECIAL
+                        </span>{' '}
+                        role.
+                      </div>
+                    )}
                   </div>
                   )}
                 </motion.div>
               )}
             </AnimatePresence>
           </div>
+
+          {/* SPECIAL Perks Popover (Cosmic Themes, Tab Cloaker, Theater Dimmer, Roulette & Presets) */}
+          {hasAnySpecialToolbarPerk && (
+            <div ref={perksMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setCreatorOpen(false);
+                  setExtensionOpen(false);
+                  setAccountMenuOpen(false);
+                  setPerksMenuOpen((v) => !v);
+                }}
+                title="SPECIAL Perks & Customization"
+                aria-label="SPECIAL Perks & Customization"
+                aria-expanded={perksMenuOpen}
+                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-cyan-500/40 bg-cyan-500/12 px-2.5 text-xs font-bold text-cyan-700 transition-colors hover:bg-cyan-500/20 dark:border-cyan-400/35 dark:bg-cyan-400/15 dark:text-cyan-300 dark:hover:bg-cyan-400/25"
+              >
+                <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                <span className="hidden lg:inline whitespace-nowrap">Perks</span>
+              </button>
+
+              <AnimatePresence>
+                {perksMenuOpen && (
+                  <motion.div
+                    role="dialog"
+                    aria-label="SPECIAL Perks"
+                    initial={{ opacity: 0, y: -8, scale: 0.96 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -6, scale: 0.96 }}
+                    transition={{ duration: 0.16, ease: 'easeOut' }}
+                    className="absolute right-0 z-50 mt-2.5 w-80 space-y-3.5 rounded-2xl border border-cyan-500/35 bg-white/95 p-4 text-[#1E1033] shadow-2xl backdrop-blur-xl dark:border-cyan-400/30 dark:bg-[#1B1230]/95 dark:text-[#F3E8FF]"
+                  >
+                    <div className="flex items-center justify-between border-b border-[#EDE9FE] pb-2.5 dark:border-[#2F214F]">
+                      <div className="flex items-center gap-2">
+                        <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-cyan-500/15 text-cyan-600 dark:text-cyan-300">
+                          <Sparkles className="h-4 w-4" />
+                        </span>
+                        <div>
+                          <div className="text-xs font-bold">SPECIAL Perks</div>
+                          <div className="text-[10px] text-[#6B5B8A] dark:text-[#C4B5FD]">
+                            Personalize visuals, privacy &amp; tabs
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {hasThemesPerk && (
+                      <div>
+                        <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-[#5B4B7A] dark:text-[#C4B5FD]">
+                          <Palette className="h-3.5 w-3.5 text-cyan-500" />
+                          <span>Cosmic Background Theme</span>
+                        </div>
+                        <div className="grid grid-cols-5 gap-1.5">
+                          {(
+                            [
+                              { id: 'violet', label: 'Violet', dot: '#8B5CF6' },
+                              { id: 'cyan', label: 'Cyan', dot: '#06B6D4' },
+                              { id: 'crimson', label: 'Rose', dot: '#F43F5E' },
+                              { id: 'emerald', label: 'Jade', dot: '#10B981' },
+                              { id: 'gold', label: 'Gold', dot: '#F59E0B' },
+                            ] as const
+                          ).map((opt) => (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => setCosmicTheme(opt.id)}
+                              className={`flex flex-col items-center gap-1 rounded-lg border py-1.5 text-[10px] font-semibold transition-colors ${
+                                effectiveCosmicTheme === opt.id
+                                  ? 'border-cyan-500 bg-cyan-500/12 text-cyan-700 dark:text-cyan-300'
+                                  : 'border-[#EDE9FE] text-[#5B4B7A] hover:bg-[#FAF5FF] dark:border-[#2F214F] dark:text-[#C4B5FD] dark:hover:bg-[#23193D]'
+                              }`}
+                            >
+                              <span
+                                className="h-3.5 w-3.5 rounded-full"
+                                style={{ backgroundColor: opt.dot }}
+                              />
+                              <span>{opt.label}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {hasTheaterPerk && (
+                      <div className="space-y-2 border-t border-[#EDE9FE] pt-3 dark:border-[#2F214F]">
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#5B4B7A] dark:text-[#C4B5FD]">
+                            <EyeOff className="h-3.5 w-3.5 text-cyan-500" />
+                            <span>Tab Title Cloak</span>
+                          </div>
+                          <select
+                            value={effectiveCloakPreset}
+                            onChange={(e) => setCloakPreset(e.target.value as CloakPreset)}
+                            aria-label="Tab Title Cloak"
+                            className="h-7 rounded-lg border border-[#DDD6FE] bg-[#FAF5FF] px-2 text-[11px] font-semibold outline-none focus:border-cyan-500 dark:border-[#3A2863] dark:bg-[#120B21] dark:text-white"
+                          >
+                            <option value="none">Normal (Noventra)</option>
+                            <option value="docs">Google Docs</option>
+                            <option value="classroom">Google Classroom</option>
+                            <option value="wikipedia">Wikipedia</option>
+                          </select>
+                        </div>
+
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#5B4B7A] dark:text-[#C4B5FD]">
+                            <Clapperboard className="h-3.5 w-3.5 text-cyan-500" />
+                            <span>Cinema Theater Frame</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setCinemaDimmer((d) => !d)}
+                            className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                              effectiveCinemaDimmer
+                                ? 'bg-cyan-600 text-white'
+                                : 'bg-[#EDE9FE] text-[#4C1D95] dark:bg-[#2E1D50] dark:text-[#DDD6FE]'
+                            }`}
+                          >
+                            {effectiveCinemaDimmer ? 'ON' : 'OFF'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {hasGatewayPerk && (
+                      <div className="space-y-2 border-t border-[#EDE9FE] pt-3 dark:border-[#2F214F]">
+                        <div className="text-[11px] font-semibold text-[#5B4B7A] dark:text-[#C4B5FD]">
+                          Quick Tools &amp; Tab Presets
+                        </div>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <button
+                            type="button"
+                            onClick={handleSaveWorkspaceTabs}
+                            className="inline-flex items-center justify-center gap-1 rounded-lg border border-[#DDD6FE] bg-[#FAF5FF] px-2.5 py-1.5 text-[11px] font-semibold text-[#2E1065] hover:border-cyan-500 dark:border-[#3A2863] dark:bg-[#120B21] dark:text-[#E9D5FF]"
+                          >
+                            <BookmarkCheck className="h-3.5 w-3.5 text-cyan-500" />
+                            Save Tabs ({tabs.length})
+                          </button>
+                          <button
+                            type="button"
+                            disabled={savedWorkspaceCount === 0}
+                            onClick={handleRestoreWorkspaceTabs}
+                            className="inline-flex items-center justify-center gap-1 rounded-lg border border-[#DDD6FE] bg-[#FAF5FF] px-2.5 py-1.5 text-[11px] font-semibold text-[#2E1065] hover:border-cyan-500 disabled:opacity-45 dark:border-[#3A2863] dark:bg-[#120B21] dark:text-[#E9D5FF]"
+                          >
+                            Restore ({savedWorkspaceCount})
+                          </button>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleSpinRandomGame}
+                          className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-cyan-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-cyan-500"
+                        >
+                          <Dices className="h-3.5 w-3.5" />
+                          Spin a Random Game
+                        </button>
+                      </div>
+                    )}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          )}
 
           <button
             type="button"
@@ -1412,32 +1761,32 @@ export default function App() {
             {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
 
-          {/* Separate OWNER / ADMIN Console Option (Strictly displayed ONLY to OWNER & ADMIN) */}
-          {hasConsoleAccess && (
+          {/* Separate OWNER Console / ADMIN Operations Hub Option */}
+          {(isOwnerUser || isStaffUser) && (
             <button
               type="button"
-              onClick={openAdminConsole}
+              onClick={openRoleConsole}
               title={
-                authUser.role === 'owner'
+                isOwnerUser
                   ? 'Open Private Owner Control Panel'
-                  : 'Open Private Admin Control Panel'
+                  : 'Open Admin Operations Hub'
               }
               className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-extrabold uppercase tracking-wider transition-colors whitespace-nowrap ${
-                authUser.role === 'owner'
+                isOwnerUser
                   ? parsedRoute.type === 'admin'
                     ? 'border-yellow-500 bg-yellow-400 text-[#1A1205] shadow-xs'
                     : 'border-yellow-500/60 bg-yellow-400/15 text-yellow-600 hover:bg-yellow-400/25 dark:border-yellow-400/50 dark:bg-yellow-400/15 dark:text-yellow-400 dark:hover:bg-yellow-400/25'
-                  : parsedRoute.type === 'admin'
+                  : parsedRoute.type === 'staff'
                     ? 'border-red-600 bg-red-600 text-white shadow-xs'
                     : 'border-red-200 bg-red-50 text-red-600 hover:bg-red-100 dark:border-red-900/70 dark:bg-red-950/50 dark:text-red-400 dark:hover:bg-red-900/60'
               }`}
             >
-              {authUser.role === 'owner' ? (
+              {isOwnerUser ? (
                 <Crown className="h-3.5 w-3.5 shrink-0" />
               ) : (
                 <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
               )}
-              <span>{authUser.role === 'owner' ? 'OWNER' : 'ADMIN'}</span>
+              <span>{isOwnerUser ? 'OWNER' : 'ADMIN HUB'}</span>
             </button>
           )}
 
@@ -1448,6 +1797,7 @@ export default function App() {
               authUser.roleName,
               authUser.roleColor
             );
+            const showVipAccountGlow = hasVipFlairPerk && !roleVisual.isOwner;
             return (
               <div ref={accountMenuRef} className="relative">
                 <button
@@ -1455,15 +1805,22 @@ export default function App() {
                   onClick={() => {
                     setCreatorOpen(false);
                     setExtensionOpen(false);
+                    setPerksMenuOpen(false);
                     setAccountMenuOpen((v) => !v);
                   }}
                   aria-expanded={accountMenuOpen}
-                  className="inline-flex h-9 items-center gap-2 rounded-full bg-[#F3E8FF] px-3 text-left transition-colors hover:bg-[#E9D5FF] whitespace-nowrap dark:bg-[#2E1D50] dark:hover:bg-[#3A2466]"
+                  className={`inline-flex h-9 items-center gap-2 rounded-full bg-[#F3E8FF] px-3 text-left transition-colors hover:bg-[#E9D5FF] whitespace-nowrap dark:bg-[#2E1D50] dark:hover:bg-[#3A2466] ${
+                    showVipAccountGlow
+                      ? 'ring-2 ring-cyan-400/70 shadow-[0_0_16px_rgba(6,182,212,0.35)]'
+                      : ''
+                  }`}
                 >
                   {roleVisual.isOwner ? (
                     <Crown className="h-3.5 w-3.5 shrink-0 text-yellow-500 dark:text-yellow-400" />
                   ) : roleVisual.isAdmin ? (
                     <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-red-600 dark:text-red-400" />
+                  ) : roleVisual.isSpecial || showVipAccountGlow ? (
+                    <Sparkles className="h-3.5 w-3.5 shrink-0 text-cyan-500 dark:text-cyan-400" />
                   ) : (
                     <User
                       className="h-3.5 w-3.5 shrink-0"
@@ -1504,22 +1861,22 @@ export default function App() {
                       </div>
 
                       <div className="mt-1 space-y-0.5">
-                        {hasConsoleAccess && (
+                        {(isOwnerUser || isStaffUser) && (
                           <button
                             type="button"
-                            onClick={openAdminConsole}
+                            onClick={openRoleConsole}
                             className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-extrabold uppercase tracking-wider transition-colors ${
-                              authUser.role === 'owner'
+                              isOwnerUser
                                 ? 'text-yellow-600 hover:bg-yellow-50 dark:text-yellow-400 dark:hover:bg-yellow-950/30'
                                 : 'text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40'
                             }`}
                           >
-                            {authUser.role === 'owner' ? (
+                            {isOwnerUser ? (
                               <Crown className="h-4 w-4 shrink-0" />
                             ) : (
                               <ShieldCheck className="h-4 w-4 shrink-0" />
                             )}
-                            <span>{authUser.role === 'owner' ? 'OWNER' : 'ADMIN'}</span>
+                            <span>{isOwnerUser ? 'OWNER' : 'ADMIN HUB'}</span>
                           </button>
                         )}
 
@@ -1802,28 +2159,28 @@ export default function App() {
           </nav>
 
           <div className="space-y-1 border-t border-[#EDE9FE] p-2.5 dark:border-[#34245C]">
-            {hasConsoleAccess && (
+            {(isOwnerUser || isStaffUser) && (
               <button
                 type="button"
-                onClick={openAdminConsole}
-                title={authUser.role === 'owner' ? 'OWNER Control Panel' : 'ADMIN Control Panel'}
+                onClick={openRoleConsole}
+                title={isOwnerUser ? 'OWNER Control Panel' : 'ADMIN Operations Hub'}
                 className={`flex w-full items-center gap-3 rounded-full px-3 py-2 text-[13px] font-extrabold uppercase tracking-wider transition-colors ${
-                  authUser.role === 'owner'
+                  isOwnerUser
                     ? parsedRoute.type === 'admin'
                       ? 'bg-yellow-400 text-[#1A1205] shadow-sm'
                       : 'text-yellow-600 hover:bg-yellow-50 dark:text-yellow-400 dark:hover:bg-yellow-950/30'
-                    : parsedRoute.type === 'admin'
+                    : parsedRoute.type === 'staff'
                       ? 'bg-red-600 text-white shadow-sm'
                       : 'text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40'
                 } ${sidebarCollapsed ? 'justify-center px-0' : ''}`}
               >
-                {authUser.role === 'owner' ? (
+                {isOwnerUser ? (
                   <Crown className="h-4 w-4 shrink-0" />
                 ) : (
                   <ShieldCheck className="h-4 w-4 shrink-0" />
                 )}
                 {!sidebarCollapsed && (
-                  <span className="truncate">{authUser.role === 'owner' ? 'OWNER' : 'ADMIN'}</span>
+                  <span className="truncate">{isOwnerUser ? 'OWNER' : 'ADMIN HUB'}</span>
                 )}
               </button>
             )}
@@ -1853,7 +2210,7 @@ export default function App() {
           }
         >
           {parsedRoute.type === 'admin' ? (
-            hasConsoleAccess ? (
+            isOwnerUser ? (
               <AdminDashboard
                 currentUser={authUser}
                 onSessionExpired={handleSessionExpired}
@@ -1864,10 +2221,45 @@ export default function App() {
                 <div className="max-w-sm rounded-2xl border border-[#DDD6FE] bg-white p-6 dark:border-[#34245C] dark:bg-[#1E1433]">
                   <ShieldAlert className="mx-auto h-9 w-9 text-[#DC2626] dark:text-[#F87171]" />
                   <h2 className="mt-3 font-display text-base font-bold">
-                    Owner or Administrator Access Required
+                    Owner Access Required
                   </h2>
                   <p className="mt-1.5 text-xs text-[#5B4B7A] dark:text-[#C4B5FD]">
-                    Only authorized Owner or Administrator accounts can access this control console.
+                    Only the authorized Owner account can access user, account, and role controls.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => selectSection('Home')}
+                    className="mt-4 rounded-lg bg-[#7C3AED] px-4 py-2 text-xs font-semibold text-white hover:bg-[#6D28D9]"
+                  >
+                    Return Home
+                  </button>
+                </div>
+              </div>
+            )
+          ) : parsedRoute.type === 'staff' ? (
+            isOwnerUser || isStaffUser ? (
+              <StaffConsole
+                currentUser={authUser}
+                items={allItems}
+                backendAvailable={backendAvailable && hasPermission('unblocker')}
+                unblockerSettings={
+                  hasPermission('unblocker')
+                    ? unblockerSettings
+                    : { enabled: false, mode: 'direct', customGateway: '' }
+                }
+                onOpenItem={openItem}
+                onOpenWebUrl={openWebUrl}
+                onSelectSection={selectSection}
+              />
+            ) : (
+              <div className="flex h-full items-center justify-center bg-[#FAF5FF] p-6 text-center dark:bg-[#140D24]">
+                <div className="max-w-sm rounded-2xl border border-[#DDD6FE] bg-white p-6 dark:border-[#34245C] dark:bg-[#1E1433]">
+                  <ShieldAlert className="mx-auto h-9 w-9 text-[#DC2626] dark:text-[#F87171]" />
+                  <h2 className="mt-3 font-display text-base font-bold">
+                    Admin Operations Access Required
+                  </h2>
+                  <p className="mt-1.5 text-xs text-[#5B4B7A] dark:text-[#C4B5FD]">
+                    Only Admin or Owner accounts can access the Operations Hub.
                   </p>
                   <button
                     type="button"
@@ -1906,10 +2298,15 @@ export default function App() {
                   isFullscreen={isFullscreen}
                   unblockerSettings={
                     hasPermission('unblocker')
-                      ? unblockerSettings
+                      ? {
+                          ...unblockerSettings,
+                          customGateway: hasGatewayPerk ? unblockerSettings.customGateway : '',
+                        }
                       : { enabled: false, mode: 'direct', customGateway: '' }
                   }
                   backendAvailable={backendAvailable && hasPermission('unblocker')}
+                  proxyTicket={proxyTicket}
+                  cinemaDimmer={effectiveCinemaDimmer}
                   onReload={handleReload}
                   onToggleFullscreen={toggleFullscreen}
                   onOpenAddModal={() => {
@@ -1936,8 +2333,12 @@ export default function App() {
               <WebViewport
                 url={parsedRoute.webUrl}
                 reloadKey={activeTab?.reloadKey || 0}
-                unblockerSettings={unblockerSettings}
+                unblockerSettings={{
+                  ...unblockerSettings,
+                  customGateway: hasGatewayPerk ? unblockerSettings.customGateway : '',
+                }}
                 backendAvailable={backendAvailable}
+                proxyTicket={proxyTicket}
                 onNavigateUrl={(nextUrl) => openWebUrl(nextUrl, false)}
                 onReload={handleReload}
               />
@@ -1966,6 +2367,10 @@ export default function App() {
               deletedCount={deletedIds.length}
               loading={loading}
               error={error}
+              cosmicTheme={effectiveCosmicTheme}
+              maxShortcuts={hasShortcutsPerk ? 16 : 8}
+              hasVipFlair={hasVipFlairPerk && !isOwnerUser}
+              hasRoulette={hasGatewayPerk}
               onSelectSection={selectSection}
               onChangeSearchEngine={setSearchEngine}
               onSubmitWebSearch={submitWebSearch}

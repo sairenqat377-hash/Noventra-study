@@ -1,0 +1,13 @@
+{
+  "id": "baldis-basics",
+  "title": "Baldi's Basics Classic",
+  "category": "Horror",
+  "description": "Collect all 7 notebooks across Baldi's schoolhouse while dodging Baldi and his classmates.",
+  "controls": "WASD to move, Mouse to look, Left Click to interact, Shift to run",
+  "iframeUrl": "https://baldis-basics-online.github.io/file/",
+  "accentColor": "#16A34A",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/baldis-basics.jpg",
+  "useProxy": true
+}

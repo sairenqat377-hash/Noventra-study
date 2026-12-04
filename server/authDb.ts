@@ -5,16 +5,29 @@ import path from 'node:path';
 
 export type UserRole = string;
 export type UserStatus = 'active' | 'suspended' | 'banned';
-export type UserPermission = 'games' | 'apps' | 'ai' | 'unblocker' | 'custom_links';
+export type UserPermission =
+  | 'games'
+  | 'apps'
+  | 'ai'
+  | 'unblocker'
+  | 'custom_links'
+  | 'special_themes'
+  | 'special_fx'
+  | 'special_shortcuts'
+  | 'special_theater'
+  | 'special_gateway';
 
 export const OWNER_ROLE_ID = 'owner';
 export const ADMIN_ROLE_ID = 'admin';
+export const SPECIAL_ROLE_ID = 'special';
 export const USER_ROLE_ID = 'user';
 
 export const OWNER_ROLE_NAME = 'OWNER';
 export const OWNER_ROLE_COLOR = '#EAB308';
 export const ADMIN_ROLE_NAME = 'ADMIN';
 export const ADMIN_ROLE_COLOR = '#DC2626';
+export const SPECIAL_ROLE_NAME = 'SPECIAL';
+export const SPECIAL_ROLE_COLOR = '#06B6D4';
 export const USER_ROLE_NAME = 'MEMBER';
 export const USER_ROLE_COLOR = '#10B981';
 
@@ -24,6 +37,11 @@ export const ALL_PERMISSIONS: readonly UserPermission[] = [
   'ai',
   'unblocker',
   'custom_links',
+  'special_themes',
+  'special_fx',
+  'special_shortcuts',
+  'special_theater',
+  'special_gateway',
 ];
 
 export const DEFAULT_USER_PERMISSIONS: UserPermission[] = [
@@ -33,6 +51,8 @@ export const DEFAULT_USER_PERMISSIONS: UserPermission[] = [
   'unblocker',
   'custom_links',
 ];
+
+export const SPECIAL_DEFAULT_PERMISSIONS: UserPermission[] = [...ALL_PERMISSIONS];
 
 // Designated founding Owner accounts that always hold OWNER authority.
 export const OWNER_USERNAMES = new Set<string>(['sairenqat377', 'mohamadqatlish']);
@@ -153,7 +173,13 @@ async function ensureRolesSeeded(): Promise<void> {
       id: ADMIN_ROLE_ID,
       name: ADMIN_ROLE_NAME,
       color: ADMIN_ROLE_COLOR,
-      permissions: [...ALL_PERMISSIONS],
+      permissions: [...DEFAULT_USER_PERMISSIONS],
+    },
+    {
+      id: SPECIAL_ROLE_ID,
+      name: SPECIAL_ROLE_NAME,
+      color: SPECIAL_ROLE_COLOR,
+      permissions: [...SPECIAL_DEFAULT_PERMISSIONS],
     },
     {
       id: USER_ROLE_ID,
@@ -543,7 +569,10 @@ function sanitizeRouteForRole(rawRoute: unknown, role: UserRole): string {
   if (!trimmed.startsWith('noventra://') || trimmed.length > 1024) {
     return 'noventra://newtab';
   }
-  if (trimmed === 'noventra://admin' && role !== OWNER_ROLE_ID && role !== ADMIN_ROLE_ID) {
+  if (trimmed === 'noventra://admin' && role !== OWNER_ROLE_ID) {
+    return 'noventra://newtab';
+  }
+  if (trimmed === 'noventra://staff' && role !== OWNER_ROLE_ID && role !== ADMIN_ROLE_ID) {
     return 'noventra://newtab';
   }
   return trimmed;
@@ -1239,7 +1268,13 @@ export async function deleteCustomRole(
   if (!existing) {
     return { ok: false, status: 404, error: 'Role not found.' };
   }
-  if (existing.isSystem || roleId === OWNER_ROLE_ID || roleId === ADMIN_ROLE_ID || roleId === USER_ROLE_ID) {
+  if (
+    existing.isSystem ||
+    roleId === OWNER_ROLE_ID ||
+    roleId === ADMIN_ROLE_ID ||
+    roleId === SPECIAL_ROLE_ID ||
+    roleId === USER_ROLE_ID
+  ) {
     return { ok: false, status: 403, error: 'System roles cannot be deleted.' };
   }
 
@@ -1644,4 +1679,71 @@ export async function resolveSavedProfiles(usernamesInput: unknown): Promise<Sav
   }
 
   return results;
+}
+
+let cachedProxyHmacKey: string | null = null;
+
+async function getOrCreateProxyHmacKey(): Promise<string> {
+  if (cachedProxyHmacKey) return cachedProxyHmacKey;
+  await ensureDbReady();
+  const res = await client.execute({
+    sql: 'SELECT value FROM app_meta WHERE key = ?',
+    args: ['proxy_hmac_key'],
+  });
+  const existing = res.rows[0]?.value ? String(res.rows[0].value) : '';
+  if (existing && existing.length >= 32) {
+    cachedProxyHmacKey = existing;
+    return existing;
+  }
+  const generated = crypto.randomBytes(32).toString('hex');
+  await client.execute({
+    sql: `INSERT OR IGNORE INTO app_meta (key, value) VALUES ('proxy_hmac_key', ?)`,
+    args: [generated],
+  });
+  const confirm = await client.execute({
+    sql: 'SELECT value FROM app_meta WHERE key = ?',
+    args: ['proxy_hmac_key'],
+  });
+  const finalKey = confirm.rows[0]?.value ? String(confirm.rows[0].value) : generated;
+  cachedProxyHmacKey = finalKey;
+  return finalKey;
+}
+
+export async function mintProxyTicket(userId: string): Promise<string> {
+  const key = await getOrCreateProxyHmacKey();
+  const expiresAt = Date.now() + 4 * 60 * 60 * 1000;
+  const payload = `${userId}.${expiresAt}`;
+  const sig = crypto.createHmac('sha256', key).update(payload).digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+export async function verifyProxyTicket(rawTicket: unknown): Promise<PublicUser | null> {
+  if (typeof rawTicket !== 'string' || !rawTicket) return null;
+  const parts = rawTicket.split('.');
+  if (parts.length !== 3) return null;
+  const [userId, expStr, providedSig] = parts;
+  if (!userId || !expStr || !providedSig) return null;
+  const expiresAt = Number(expStr);
+  if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) return null;
+
+  const key = await getOrCreateProxyHmacKey();
+  const payload = `${userId}.${expStr}`;
+  const expectedSig = crypto.createHmac('sha256', key).update(payload).digest('base64url');
+
+  const expectedBuf = Buffer.from(expectedSig, 'utf8');
+  const providedBuf = Buffer.from(providedSig, 'utf8');
+  if (expectedBuf.length !== providedBuf.length) return null;
+  if (!crypto.timingSafeEqual(expectedBuf, providedBuf)) return null;
+
+  const res = await client.execute({
+    sql: `SELECT ${USER_SELECT_COLS} FROM users WHERE id = ?`,
+    args: [userId],
+  });
+  const row = res.rows[0] ? rowToDbUser(res.rows[0]) : undefined;
+  if (!row) return null;
+
+  const rolesMap = await loadRolesMapInternal();
+  const pub = toPublicUser(row, rolesMap);
+  if (pub.role !== OWNER_ROLE_ID && row.status !== 'active') return null;
+  return pub;
 }

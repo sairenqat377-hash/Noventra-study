@@ -8,5 +8,6 @@
   "accentColor": "#EC4899",
   "iconType": "custom",
   "year": "2026",
-  "thumbnailUrl": "/logos/papa-cherry-saga.png"
+  "thumbnailUrl": "/logos/papa-cherry-saga.png",
+  "useProxy": true
 }

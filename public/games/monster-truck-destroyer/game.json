@@ -8,5 +8,6 @@
   "accentColor": "#F59E0B",
   "iconType": "custom",
   "year": "2026",
-  "thumbnailUrl": "/logos/monster-truck-destroyer.png"
+  "thumbnailUrl": "/logos/monster-truck-destroyer.png",
+  "useProxy": true
 }

@@ -8,5 +8,6 @@
   "accentColor": "#EA580C",
   "iconType": "custom",
   "year": "2026",
-  "thumbnailUrl": "/logos/papas-burgeria.png"
+  "thumbnailUrl": "/logos/papas-burgeria.png",
+  "useProxy": true
 }

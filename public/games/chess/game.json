@@ -8,5 +8,6 @@
   "accentColor": "#6D28D9",
   "iconType": "chess",
   "year": "2026",
-  "thumbnailUrl": "/logos/chess.png"
+  "thumbnailUrl": "/logos/chess.png",
+  "useProxy": true
 }

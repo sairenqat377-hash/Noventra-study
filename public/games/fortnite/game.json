@@ -1,0 +1,13 @@
+{
+  "id": "fortnite",
+  "title": "Fortnite",
+  "category": "Battle Royale",
+  "description": "Play Fortnite Battle Royale, Zero Build, and Creative islands free in your browser via official Xbox Cloud Gaming.",
+  "controls": "Official Xbox Cloud Gaming · Controller or Touch",
+  "iframeUrl": "https://play.xbox.com/products/BT5P2X999VH2/fortnite",
+  "accentColor": "#2563EB",
+  "iconType": "custom",
+  "useProxy": true,
+  "year": "2026",
+  "thumbnailUrl": "/logos/fortnite.jpg"
+}

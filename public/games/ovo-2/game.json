@@ -8,5 +8,6 @@
   "accentColor": "#7C3AED",
   "iconType": "custom",
   "year": "2026",
-  "thumbnailUrl": "/logos/ovo-2.png"
+  "thumbnailUrl": "/logos/ovo-2.png",
+  "useProxy": true
 }

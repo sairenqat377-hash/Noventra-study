@@ -8,5 +8,6 @@
   "accentColor": "#EA580C",
   "iconType": "custom",
   "year": "2026",
-  "thumbnailUrl": "/logos/basket-random.png"
+  "thumbnailUrl": "/logos/basket-random.png",
+  "useProxy": true
 }

@@ -8,5 +8,6 @@
   "accentColor": "#EF4444",
   "iconType": "smash-karts",
   "year": "2026",
-  "thumbnailUrl": "/logos/smash-karts.png"
+  "thumbnailUrl": "/logos/smash-karts.png",
+  "useProxy": true
 }

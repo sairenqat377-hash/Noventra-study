@@ -8,5 +8,6 @@
   "accentColor": "#EF4444",
   "iconType": "boxing",
   "year": "2026",
-  "thumbnailUrl": "/logos/boxing-random.webp"
+  "thumbnailUrl": "/logos/boxing-random.webp",
+  "useProxy": true
 }

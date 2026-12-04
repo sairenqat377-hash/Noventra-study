@@ -8,5 +8,6 @@
   "accentColor": "#EAB308",
   "iconType": "shell-shockers",
   "year": "2026",
-  "thumbnailUrl": "/logos/shell-shockers.webp"
+  "thumbnailUrl": "/logos/shell-shockers.webp",
+  "useProxy": true
 }

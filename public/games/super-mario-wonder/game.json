@@ -8,5 +8,6 @@
   "accentColor": "#DC2626",
   "iconType": "custom",
   "year": "2026",
-  "thumbnailUrl": "/logos/super-mario-wonder.png"
+  "thumbnailUrl": "/logos/super-mario-wonder.png",
+  "useProxy": true
 }

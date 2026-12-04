@@ -8,5 +8,6 @@
   "accentColor": "#059669",
   "iconType": "territorial",
   "year": "2026",
-  "thumbnailUrl": "/logos/territorial-io.ico"
+  "thumbnailUrl": "/logos/territorial-io.ico",
+  "useProxy": true
 }

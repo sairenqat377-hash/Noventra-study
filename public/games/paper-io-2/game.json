@@ -8,5 +8,6 @@
   "accentColor": "#06B6D4",
   "iconType": "paper-io",
   "year": "2026",
-  "thumbnailUrl": "/logos/paper-io-2.jpg"
+  "thumbnailUrl": "/logos/paper-io-2.jpg",
+  "useProxy": true
 }

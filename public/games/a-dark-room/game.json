@@ -8,5 +8,6 @@
   "accentColor": "#1E293B",
   "iconType": "custom",
   "year": "2026",
-  "thumbnailUrl": "/logos/a-dark-room.png"
+  "thumbnailUrl": "/logos/a-dark-room.png",
+  "useProxy": true
 }

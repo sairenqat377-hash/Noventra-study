@@ -11,6 +11,7 @@ import {
   RefreshCw,
   Search,
   ShieldCheck,
+  Sparkles,
   Trash2,
   UserCheck,
   X,
@@ -309,21 +310,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <div>
             <div className="flex items-center gap-2.5">
               <h1 className="font-display text-2xl font-bold tracking-tight text-[#2E1065] dark:text-white">
-                {isOwner ? 'Owner Control Console' : 'Admin Account Console'}
+                Owner Control Console
               </h1>
-              <span
-                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider ${
-                  isOwner
-                    ? 'bg-yellow-400/25 text-yellow-600 ring-1 ring-yellow-500/40 dark:bg-yellow-400/20 dark:text-yellow-300'
-                    : 'bg-red-100 text-red-600 ring-1 ring-red-500/30 dark:bg-red-950/60 dark:text-red-400'
-                }`}
-              >
-                {isOwner ? <Crown className="h-3 w-3" /> : <ShieldCheck className="h-3 w-3" />}
-                {isOwner ? 'OWNER' : 'ADMIN'}
+              <span className="inline-flex items-center gap-1 rounded-full bg-yellow-400/25 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-yellow-600 ring-1 ring-yellow-500/40 dark:bg-yellow-400/20 dark:text-yellow-300">
+                <Crown className="h-3 w-3" />
+                OWNER
               </span>
             </div>
             <p className="mt-1 text-xs text-[#5B4B7A] dark:text-[#C4B5FD]">
-              Signed in as <span className="font-semibold">{currentUser.username}</span> · Server-verified access control
+              Signed in as <span className="font-semibold">{currentUser.username}</span> · Private Owner-only user, account, and role control
             </p>
           </div>
 
@@ -522,8 +517,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           onClick={() => toggleNewRolePerm(perm.key)}
                           className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
                             active
-                              ? 'border-[#7C3AED] bg-[#7C3AED] text-white'
-                              : 'border-[#DDD6FE] bg-white text-[#5B4B7A] dark:border-[#3A2863] dark:bg-[#1E1433] dark:text-[#C4B5FD]'
+                              ? perm.isSpecial
+                                ? 'border-cyan-500 bg-cyan-600 text-white'
+                                : 'border-[#7C3AED] bg-[#7C3AED] text-white'
+                              : perm.isSpecial
+                                ? 'border-cyan-500/30 bg-white text-cyan-700 dark:border-cyan-400/30 dark:bg-[#1E1433] dark:text-cyan-300'
+                                : 'border-[#DDD6FE] bg-white text-[#5B4B7A] dark:border-[#3A2863] dark:bg-[#1E1433] dark:text-[#C4B5FD]'
                           }`}
                         >
                           {perm.label}
@@ -622,7 +621,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 key={perm.key}
                                 className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
                                   has
-                                    ? 'bg-[#EDE9FE] text-[#4C1D95] dark:bg-[#2B1B4A] dark:text-[#E9D5FF]'
+                                    ? perm.isSpecial
+                                      ? 'bg-cyan-500/15 text-cyan-700 dark:bg-cyan-400/15 dark:text-cyan-300'
+                                      : 'bg-[#EDE9FE] text-[#4C1D95] dark:bg-[#2B1B4A] dark:text-[#E9D5FF]'
                                     : 'bg-transparent text-[#9CA3AF] line-through dark:text-[#6B5B8A]'
                                 }`}
                               >
@@ -732,6 +733,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 aria-label="ADMIN"
                               />
                             )}
+                            {visual.isSpecial && (
+                              <Sparkles
+                                className="h-3.5 w-3.5 shrink-0 text-cyan-500 dark:text-cyan-400"
+                                aria-label="SPECIAL"
+                              />
+                            )}
                             <span>{u.username}</span>
                           </div>
 
@@ -807,7 +814,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     key={perm.key}
                                     className={`rounded-md border px-2 py-0.5 text-[11px] font-medium whitespace-nowrap ${
                                       enabled
-                                        ? 'border-[#C4B5FD] bg-[#F3E8FF] text-[#4C1D95] dark:border-[#5B3D99] dark:bg-[#2E1D50] dark:text-[#E9D5FF]'
+                                        ? perm.isSpecial
+                                          ? 'border-cyan-500/40 bg-cyan-500/10 text-cyan-700 dark:border-cyan-400/40 dark:bg-cyan-400/15 dark:text-cyan-300'
+                                          : 'border-[#C4B5FD] bg-[#F3E8FF] text-[#4C1D95] dark:border-[#5B3D99] dark:bg-[#2E1D50] dark:text-[#E9D5FF]'
                                         : 'border-[#E5E7EB] bg-transparent text-[#9CA3AF] line-through dark:border-[#34245C] dark:text-[#6B5B8A]'
                                     }`}
                                   >
@@ -995,8 +1004,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         onClick={() => toggleEditRolePerm(perm.key)}
                         className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
                           active
-                            ? 'border-[#7C3AED] bg-[#7C3AED] text-white'
-                            : 'border-[#DDD6FE] bg-[#FAF5FF] text-[#5B4B7A] dark:border-[#3A2863] dark:bg-[#120B21] dark:text-[#C4B5FD]'
+                            ? perm.isSpecial
+                              ? 'border-cyan-500 bg-cyan-600 text-white'
+                              : 'border-[#7C3AED] bg-[#7C3AED] text-white'
+                            : perm.isSpecial
+                              ? 'border-cyan-500/30 bg-[#FAF5FF] text-cyan-700 dark:border-cyan-400/30 dark:bg-[#120B21] dark:text-cyan-300'
+                              : 'border-[#DDD6FE] bg-[#FAF5FF] text-[#5B4B7A] dark:border-[#3A2863] dark:bg-[#120B21] dark:text-[#C4B5FD]'
                         }`}
                       >
                         {perm.label}

@@ -8,5 +8,6 @@
   "accentColor": "#0EA5E9",
   "iconType": "custom",
   "year": "2026",
-  "thumbnailUrl": "/logos/learn-to-fly-2.png"
+  "thumbnailUrl": "/logos/learn-to-fly-2.png",
+  "useProxy": true
 }

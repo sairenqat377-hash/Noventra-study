@@ -8,5 +8,6 @@
   "accentColor": "#10B981",
   "iconType": "custom",
   "year": "2026",
-  "thumbnailUrl": "/logos/pokemon-emerald-2.png"
+  "thumbnailUrl": "/logos/pokemon-emerald-2.png",
+  "useProxy": true
 }

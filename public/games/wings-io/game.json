@@ -8,5 +8,6 @@
   "accentColor": "#3B82F6",
   "iconType": "custom",
   "year": "2026",
-  "thumbnailUrl": "/logos/wings-io.png"
+  "thumbnailUrl": "/logos/wings-io.png",
+  "useProxy": true
 }

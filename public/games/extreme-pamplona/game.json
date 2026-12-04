@@ -8,5 +8,6 @@
   "accentColor": "#EF4444",
   "iconType": "custom",
   "year": "2026",
-  "thumbnailUrl": "/logos/extreme-pamplona.png"
+  "thumbnailUrl": "/logos/extreme-pamplona.png",
+  "useProxy": true
 }

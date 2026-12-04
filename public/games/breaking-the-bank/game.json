@@ -1,0 +1,13 @@
+{
+  "id": "breaking-the-bank",
+  "title": "Henry Stickmin: Breaking the Bank",
+  "category": "Adventure",
+  "description": "Choose hilarious gadgets and tactics to help Henry Stickmin break into the desert bank vault.",
+  "controls": "Mouse click choices",
+  "iframeUrl": "https://ubg89.github.io/BreakingTheBank/",
+  "accentColor": "#EAB308",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/breaking-the-bank.png",
+  "useProxy": true
+}

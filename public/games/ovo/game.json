@@ -8,5 +8,6 @@
   "accentColor": "#475569",
   "iconType": "ovo",
   "year": "2026",
-  "thumbnailUrl": "/logos/ovo.png"
+  "thumbnailUrl": "/logos/ovo.png",
+  "useProxy": true
 }

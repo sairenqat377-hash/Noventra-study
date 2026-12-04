@@ -8,5 +8,6 @@
   "accentColor": "#2563EB",
   "iconType": "skribbl",
   "year": "2026",
-  "thumbnailUrl": "/logos/skribbl-io.png"
+  "thumbnailUrl": "/logos/skribbl-io.png",
+  "useProxy": true
 }

@@ -8,11 +8,12 @@ import {
   Sparkles,
   Play,
   ArrowUpRight,
+  Dices,
 } from 'lucide-react';
 import { GameEntry, NavSection, SearchEngine } from '../types/game';
 import { GameArtwork } from './GameArtwork';
 import { NoventraLogo, SearchEngineLogo, SectionLogo } from './SectionLogos';
-import { LivelyBackground } from './LivelyBackground';
+import { CosmicTheme, LivelyBackground } from './LivelyBackground';
 
 interface NewTabPageProps {
   items: GameEntry[];
@@ -23,6 +24,10 @@ interface NewTabPageProps {
   deletedCount: number;
   loading: boolean;
   error: string | null;
+  cosmicTheme?: CosmicTheme;
+  maxShortcuts?: number;
+  hasVipFlair?: boolean;
+  hasRoulette?: boolean;
   onSelectSection: (section: NavSection) => void;
   onChangeSearchEngine: (engine: SearchEngine) => void;
   onSubmitWebSearch: (query: string, engine: SearchEngine) => void;
@@ -61,6 +66,10 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
   deletedCount,
   loading,
   error,
+  cosmicTheme = 'violet',
+  maxShortcuts = 8,
+  hasVipFlair = false,
+  hasRoulette = false,
   onSelectSection,
   onChangeSearchEngine,
   onSubmitWebSearch,
@@ -118,15 +127,36 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
   }, [sectionItems, query, selectedCategory]);
 
   const quickShortcuts = useMemo(() => {
-    const orderedIds = Array.from(new Set([...recentIds, ...DEFAULT_PINNED_IDS]));
+    const fallbackIds =
+      maxShortcuts > 8
+        ? items.filter((it) => it.section !== 'Movies' && it.section !== 'Anime').map((it) => it.id)
+        : [];
+    const orderedIds = Array.from(
+      new Set([
+        ...(maxShortcuts > 8 ? bookmarkedIds : []),
+        ...recentIds,
+        ...DEFAULT_PINNED_IDS,
+        ...fallbackIds,
+      ])
+    );
     const resolved: GameEntry[] = [];
     for (const id of orderedIds) {
       const found = items.find((it) => it.id === id && it.section !== 'Movies' && it.section !== 'Anime');
       if (found) resolved.push(found);
-      if (resolved.length >= 8) break;
+      if (resolved.length >= maxShortcuts) break;
     }
     return resolved;
-  }, [items, recentIds]);
+  }, [items, recentIds, bookmarkedIds, maxShortcuts]);
+
+  const handleSurpriseGame = () => {
+    const gamesOnly = items.filter((i) => (i.section || 'Games') === 'Games');
+    if (gamesOnly.length > 0) {
+      const pick = gamesOnly[Math.floor(Math.random() * gamesOnly.length)];
+      onOpenGame(pick, false);
+    } else {
+      onSelectSection('Games');
+    }
+  };
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -162,10 +192,16 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
   if (activeSection === 'Home') {
     return (
       <div className="relative flex h-full flex-col overflow-hidden text-[#1E1033] dark:text-[#F3E8FF]">
-        <LivelyBackground />
+        <LivelyBackground theme={cosmicTheme} />
 
         {/* Clean Top-Right Google-style Header Links + 9-Dot Launcher */}
         <header className="relative z-20 flex items-center justify-end gap-5 px-6 py-3.5 text-[13px] font-medium">
+          {hasVipFlair && (
+            <span className="mr-auto inline-flex items-center gap-1.5 rounded-full border border-cyan-400/50 bg-cyan-500/15 px-3 py-1 text-[11px] font-bold tracking-wider text-cyan-700 uppercase shadow-xs backdrop-blur-md dark:border-cyan-400/40 dark:bg-cyan-400/15 dark:text-cyan-300">
+              <Sparkles className="h-3 w-3" />
+              SPECIAL ACCESS
+            </span>
+          )}
           <button
             type="button"
             onClick={() => onSelectSection('Games')}
@@ -347,6 +383,16 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
                   <Sparkles className="h-3.5 w-3.5 text-[#7C3AED] dark:text-[#C084FC]" />
                   I&apos;m Feeling Lucky
                 </button>
+                {hasRoulette && (
+                  <button
+                    type="button"
+                    onClick={handleSurpriseGame}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-400/50 bg-cyan-500/15 px-4 py-2 text-[13px] font-semibold text-cyan-800 shadow-xs backdrop-blur-sm transition-colors hover:bg-cyan-500/25 dark:border-cyan-400/40 dark:bg-cyan-400/15 dark:text-cyan-200 dark:hover:bg-cyan-400/25"
+                  >
+                    <Dices className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-300" />
+                    Spin a Game
+                  </button>
+                )}
               </div>
             </form>
 
@@ -395,7 +441,7 @@ export const NewTabPage: React.FC<NewTabPageProps> = ({
 
   return (
     <div className="relative h-full overflow-hidden text-[#1E1033] dark:text-[#F3E8FF]">
-      <LivelyBackground />
+      <LivelyBackground theme={cosmicTheme} />
 
       <div className="relative z-10 h-full overflow-y-auto px-6 py-6">
         <div className="mx-auto max-w-[1280px]">

@@ -8,5 +8,6 @@
   "accentColor": "#16A34A",
   "iconType": "custom",
   "year": "2026",
-  "thumbnailUrl": "/logos/ball-sort-soccer.png"
+  "thumbnailUrl": "/logos/ball-sort-soccer.png",
+  "useProxy": true
 }

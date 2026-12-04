@@ -8,5 +8,6 @@
   "accentColor": "#0EA5E9",
   "iconType": "fishing",
   "year": "2026",
-  "thumbnailUrl": "/logos/tiny-fishing.png"
+  "thumbnailUrl": "/logos/tiny-fishing.png",
+  "useProxy": true
 }

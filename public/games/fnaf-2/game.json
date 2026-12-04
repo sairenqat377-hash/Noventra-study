@@ -8,5 +8,6 @@
   "accentColor": "#B91C1C",
   "iconType": "custom",
   "year": "2026",
-  "thumbnailUrl": "/logos/fnaf-2.png"
+  "thumbnailUrl": "/logos/fnaf-2.png",
+  "useProxy": true
 }

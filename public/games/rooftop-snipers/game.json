@@ -8,5 +8,6 @@
   "accentColor": "#DC2626",
   "iconType": "rooftop",
   "year": "2026",
-  "thumbnailUrl": "/logos/rooftop-snipers.jpg"
+  "thumbnailUrl": "/logos/rooftop-snipers.jpg",
+  "useProxy": true
 }

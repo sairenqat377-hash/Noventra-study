@@ -8,5 +8,6 @@
   "accentColor": "#1D4ED8",
   "iconType": "custom",
   "year": "2026",
-  "thumbnailUrl": "/logos/axis-football-league.png"
+  "thumbnailUrl": "/logos/axis-football-league.png",
+  "useProxy": true
 }

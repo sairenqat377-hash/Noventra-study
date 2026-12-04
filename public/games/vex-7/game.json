@@ -8,5 +8,6 @@
   "accentColor": "#E11D48",
   "iconType": "custom",
   "year": "2026",
-  "thumbnailUrl": "/logos/vex-7.png"
+  "thumbnailUrl": "/logos/vex-7.png",
+  "useProxy": true
 }

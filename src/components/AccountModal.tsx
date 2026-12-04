@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CheckCircle2, Crown, KeyRound, ShieldCheck, User, X } from 'lucide-react';
+import { CheckCircle2, Crown, KeyRound, ShieldCheck, Sparkles, User, X } from 'lucide-react';
 import { ALL_USER_PERMISSIONS, AuthUser } from '../types/auth';
 import { changeOwnPassword } from '../utils/authApi';
 import { getRoleDisplayProps } from './AccountSelectScreen';
@@ -18,6 +18,8 @@ export const AccountModal: React.FC<AccountModalProps> = ({ user, onClose }) => 
   const [success, setSuccess] = useState<string | null>(null);
 
   const visual = getRoleDisplayProps(user.role, user.roleName, user.roleColor);
+  const standardPerms = ALL_USER_PERMISSIONS.filter((p) => !p.isSpecial);
+  const specialPerms = ALL_USER_PERMISSIONS.filter((p) => p.isSpecial);
 
   const handlePasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -79,10 +81,12 @@ export const AccountModal: React.FC<AccountModalProps> = ({ user, onClose }) => 
                 ? 'bg-yellow-400/20 text-yellow-600 dark:bg-yellow-400/15 dark:text-yellow-400'
                 : visual.isAdmin
                   ? 'bg-red-100 text-red-600 dark:bg-red-950/60 dark:text-red-400'
-                  : 'bg-[#EDE9FE] dark:bg-[#2E1D50]'
+                  : visual.isSpecial
+                    ? 'bg-cyan-500/15 text-cyan-600 dark:bg-cyan-400/15 dark:text-cyan-400'
+                    : 'bg-[#EDE9FE] dark:bg-[#2E1D50]'
             }`}
             style={
-              visual.isOwner || visual.isAdmin
+              visual.isOwner || visual.isAdmin || visual.isSpecial
                 ? undefined
                 : { color: visual.hex }
             }
@@ -91,6 +95,8 @@ export const AccountModal: React.FC<AccountModalProps> = ({ user, onClose }) => 
               <Crown className="h-5 w-5" />
             ) : visual.isAdmin ? (
               <ShieldCheck className="h-5 w-5" />
+            ) : visual.isSpecial ? (
+              <Sparkles className="h-5 w-5" />
             ) : (
               <User className="h-5 w-5" />
             )}
@@ -115,19 +121,52 @@ export const AccountModal: React.FC<AccountModalProps> = ({ user, onClose }) => 
         </div>
 
         {/* Permissions overview (read-only for account owner) */}
-        <div className="mt-5 border-t border-[#EDE9FE] pt-4 dark:border-[#2F214F]">
-          <div className="text-xs font-semibold text-[#4C1D95] dark:text-[#DDD6FE]">
-            Account Access Permissions
+        <div className="mt-5 space-y-3 border-t border-[#EDE9FE] pt-4 dark:border-[#2F214F]">
+          <div>
+            <div className="text-xs font-semibold text-[#4C1D95] dark:text-[#DDD6FE]">
+              Account Access Permissions
+            </div>
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#5B4B7A] dark:text-[#C4B5FD]">
+              {standardPerms.map((perm) => {
+                const granted = visual.isOwner || user.permissions.includes(perm.key);
+                return (
+                  <span
+                    key={perm.key}
+                    className={
+                      granted
+                        ? 'font-medium text-[#1E1033] dark:text-white'
+                        : 'line-through opacity-45'
+                    }
+                  >
+                    {perm.label}
+                  </span>
+                );
+              })}
+            </div>
           </div>
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#5B4B7A] dark:text-[#C4B5FD]">
-            {ALL_USER_PERMISSIONS.map((perm) => {
-              const granted = visual.isOwner || user.permissions.includes(perm.key);
-              return (
-                <span key={perm.key} className={granted ? 'font-medium text-[#1E1033] dark:text-white' : 'line-through opacity-45'}>
-                  {perm.label}
-                </span>
-              );
-            })}
+
+          <div>
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-cyan-600 dark:text-cyan-400">
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>SPECIAL Perks</span>
+            </div>
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+              {specialPerms.map((perm) => {
+                const granted = visual.isOwner || user.permissions.includes(perm.key);
+                return (
+                  <span
+                    key={perm.key}
+                    className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${
+                      granted
+                        ? 'border-cyan-500/40 bg-cyan-500/10 text-cyan-700 dark:border-cyan-400/40 dark:bg-cyan-400/15 dark:text-cyan-300'
+                        : 'border-[#E5E7EB] text-[#9CA3AF] line-through opacity-60 dark:border-[#34245C] dark:text-[#6B5B8A]'
+                    }`}
+                  >
+                    {perm.label}
+                  </span>
+                );
+              })}
+            </div>
           </div>
         </div>
 

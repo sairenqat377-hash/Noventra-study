@@ -8,5 +8,6 @@
   "accentColor": "#16A34A",
   "iconType": "minecraft",
   "year": "2026",
-  "thumbnailUrl": "/logos/minecraft-classic.jpg"
+  "thumbnailUrl": "/logos/minecraft-classic.jpg",
+  "useProxy": true
 }

@@ -8,5 +8,6 @@
   "accentColor": "#0EA5E9",
   "iconType": "custom",
   "year": "2026",
-  "thumbnailUrl": "/logos/volley-random.jpg"
+  "thumbnailUrl": "/logos/volley-random.jpg",
+  "useProxy": true
 }

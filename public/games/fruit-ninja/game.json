@@ -8,5 +8,6 @@
   "accentColor": "#16A34A",
   "iconType": "fruit-ninja",
   "year": "2026",
-  "thumbnailUrl": "/logos/fruit-ninja.jpg"
+  "thumbnailUrl": "/logos/fruit-ninja.jpg",
+  "useProxy": true
 }

@@ -8,5 +8,6 @@
   "accentColor": "#22C55E",
   "iconType": "custom",
   "year": "2026",
-  "thumbnailUrl": "/logos/doodle-jump.png"
+  "thumbnailUrl": "/logos/doodle-jump.png",
+  "useProxy": true
 }

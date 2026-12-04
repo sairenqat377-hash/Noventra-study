@@ -8,5 +8,6 @@
   "accentColor": "#15803D",
   "iconType": "narrow-one",
   "year": "2026",
-  "thumbnailUrl": "/logos/narrow-one.png"
+  "thumbnailUrl": "/logos/narrow-one.png",
+  "useProxy": true
 }

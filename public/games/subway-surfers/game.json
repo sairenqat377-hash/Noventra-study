@@ -8,5 +8,6 @@
   "accentColor": "#F59E0B",
   "iconType": "subway-surfers",
   "year": "2026",
-  "thumbnailUrl": "/logos/subway-surfers.jpg"
+  "thumbnailUrl": "/logos/subway-surfers.jpg",
+  "useProxy": true
 }

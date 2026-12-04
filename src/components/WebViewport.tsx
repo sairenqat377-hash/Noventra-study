@@ -8,6 +8,7 @@ interface WebViewportProps {
   reloadKey: number;
   unblockerSettings: UnblockerSettings;
   backendAvailable: boolean;
+  proxyTicket?: string | null;
   onNavigateUrl: (nextUrl: string) => void;
   onReload: () => void;
 }
@@ -17,9 +18,11 @@ export const WebViewport: React.FC<WebViewportProps> = ({
   reloadKey,
   unblockerSettings,
   backendAvailable,
+  proxyTicket = null,
   onNavigateUrl,
   onReload,
 }) => {
+  void proxyTicket;
   const proxyUrl = buildProxyEndpoint(url, unblockerSettings, backendAvailable);
   const canUseProxy = unblockerSettings.enabled && Boolean(proxyUrl);
   const [mode, setMode] = useState<'reader' | 'direct'>(canUseProxy ? 'reader' : 'direct');

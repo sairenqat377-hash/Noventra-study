@@ -8,5 +8,6 @@
   "accentColor": "#A855F7",
   "iconType": "alchemy",
   "year": "2026",
-  "thumbnailUrl": "/logos/little-alchemy-2.jpg"
+  "thumbnailUrl": "/logos/little-alchemy-2.jpg",
+  "useProxy": true
 }

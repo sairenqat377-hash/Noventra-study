@@ -8,5 +8,6 @@
   "accentColor": "#EC4899",
   "iconType": "custom",
   "year": "2026",
-  "thumbnailUrl": "/logos/papas-cupcakeria.png"
+  "thumbnailUrl": "/logos/papas-cupcakeria.png",
+  "useProxy": true
 }

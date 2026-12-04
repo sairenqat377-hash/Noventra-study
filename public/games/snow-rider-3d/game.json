@@ -1,0 +1,13 @@
+{
+  "id": "snow-rider-3d",
+  "title": "Snow Rider 3D",
+  "category": "Sports & Arcade",
+  "description": "Steer your sled down endless snowy mountains, dodge trees and giant snowballs, and collect gifts.",
+  "controls": "Arrow Keys / A & D to steer, Space / Up to jump",
+  "iframeUrl": "https://tsnowrider.github.io/",
+  "accentColor": "#0EA5E9",
+  "iconType": "custom",
+  "year": "2026",
+  "thumbnailUrl": "/logos/snow-rider-3d.png",
+  "useProxy": true
+}

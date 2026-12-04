@@ -8,5 +8,6 @@
   "accentColor": "#EA580C",
   "iconType": "custom",
   "year": "2026",
-  "thumbnailUrl": "/logos/ball-sort-halloween.png"
+  "thumbnailUrl": "/logos/ball-sort-halloween.png",
+  "useProxy": true
 }

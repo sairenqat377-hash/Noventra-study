@@ -8,5 +8,6 @@
   "accentColor": "#E11D48",
   "iconType": "drift",
   "year": "2026",
-  "thumbnailUrl": "/logos/drift-io.webp"
+  "thumbnailUrl": "/logos/drift-io.webp",
+  "useProxy": true
 }

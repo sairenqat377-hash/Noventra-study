@@ -8,5 +8,6 @@
   "accentColor": "#2563EB",
   "iconType": "custom",
   "year": "2026",
-  "thumbnailUrl": "/logos/super-mario-64.png"
+  "thumbnailUrl": "/logos/super-mario-64.png",
+  "useProxy": true
 }

@@ -8,5 +8,6 @@
   "accentColor": "#0284C7",
   "iconType": "diep",
   "year": "2026",
-  "thumbnailUrl": "/logos/diep-io.png"
+  "thumbnailUrl": "/logos/diep-io.png",
+  "useProxy": true
 }

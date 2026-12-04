@@ -29,7 +29,25 @@ export function resolveApiUrl(urlPath: string): string {
 // Session token is held strictly in JS memory (never in localStorage or sessionStorage).
 // Cross-reload persistence when Remember Me is enabled uses the server's HttpOnly cookie.
 let inMemorySessionToken: string | null = null;
+let inMemoryProxyTicket: string | null = null;
 let sessionExpiredHandler: ((message?: string) => void) | null = null;
+
+export function getInMemoryProxyTicket(): string | null {
+  return inMemoryProxyTicket;
+}
+
+export async function refreshProxyTicket(): Promise<string | null> {
+  try {
+    const data = await apiRequest<{ ticket?: string }>('/api/auth/proxy-ticket', {
+      method: 'POST',
+    });
+    inMemoryProxyTicket = data.ticket || null;
+    return inMemoryProxyTicket;
+  } catch {
+    inMemoryProxyTicket = null;
+    return null;
+  }
+}
 
 export function registerSessionExpiredHandler(
   handler: ((message?: string) => void) | null
@@ -108,6 +126,7 @@ export async function authFetch(
 
   if (res.status === 401) {
     inMemorySessionToken = null;
+    inMemoryProxyTicket = null;
     if (sessionExpiredHandler) {
       sessionExpiredHandler('Your session expired. Please sign in again.');
     }
@@ -295,6 +314,7 @@ export async function logoutSession(): Promise<void> {
     await apiRequest('/api/auth/logout', { method: 'POST' });
   } finally {
     setInMemorySessionToken(null);
+    inMemoryProxyTicket = null;
   }
 }
 

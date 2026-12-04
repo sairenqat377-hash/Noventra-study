@@ -8,5 +8,6 @@
   "accentColor": "#A855F7",
   "iconType": "slither",
   "year": "2026",
-  "thumbnailUrl": "/logos/slither-io.jpg"
+  "thumbnailUrl": "/logos/slither-io.jpg",
+  "useProxy": true
 }

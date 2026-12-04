@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <rect width="128" height="128" rx="28" fill="#180B24"/>
+  <rect x="20" y="34" width="88" height="60" rx="16" fill="#DC2626"/>
+  <path d="M55 50l25 14-25 14V50z" fill="#FFFFFF"/>
+  <rect x="74" y="22" width="38" height="18" rx="9" fill="#16A34A"/>
+  <text x="93" y="34" text-anchor="middle" font-family="system-ui,sans-serif" font-size="10" font-weight="800" fill="#FFFFFF">FREE</text>
+</svg>

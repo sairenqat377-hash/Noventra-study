@@ -9,5 +9,6 @@
   "accentColor": "#2563EB",
   "iconType": "roblox",
   "year": "2026",
-  "thumbnailUrl": "/logos/roblox.jpg"
+  "thumbnailUrl": "/logos/roblox.jpg",
+  "useProxy": true
 }

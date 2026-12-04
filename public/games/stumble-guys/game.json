@@ -1,0 +1,13 @@
+{
+  "id": "stumble-guys",
+  "title": "Stumble Guys",
+  "category": "Multiplayer",
+  "description": "Race through chaotic knockout obstacle courses with up to 32 players on official Stumble Guys Web.",
+  "controls": "Official Stumble Guys Web · WASD + Space",
+  "iframeUrl": "https://www.stumbleguys.com/play",
+  "accentColor": "#F97316",
+  "iconType": "custom",
+  "useProxy": true,
+  "year": "2026",
+  "thumbnailUrl": "/logos/stumble-guys.jpg"
+}

@@ -8,5 +8,6 @@
   "accentColor": "#F59E0B",
   "iconType": "krunker",
   "year": "2026",
-  "thumbnailUrl": "/logos/krunker.jpg"
+  "thumbnailUrl": "/logos/krunker.jpg",
+  "useProxy": true
 }

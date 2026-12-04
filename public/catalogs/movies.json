@@ -13,6 +13,71 @@
       "thumbnailUrl": "/logos/cinema-vault.svg"
     },
     {
+      "id": "tubi-action",
+      "title": "Tubi: Action & Superhero Movies",
+      "section": "Movies",
+      "category": "Superhero & Action",
+      "description": "Watch popular Hollywood action, comic-book, and rotating superhero blockbusters free with ads on Tubi.",
+      "controls": "Browse & press Play (ad-supported free)",
+      "iframeUrl": "https://tubitv.com/category/action",
+      "accentColor": "#DC2626",
+      "iconType": "custom",
+      "useProxy": true,
+      "thumbnailUrl": "/logos/movie-tubi-action.svg"
+    },
+    {
+      "id": "tubi-scifi",
+      "title": "Tubi: Sci-Fi & Fantasy",
+      "section": "Movies",
+      "category": "Superhero & Action",
+      "description": "Stream popular sci-fi adventures, superhero features, and fantasy hits free with ads on Tubi.",
+      "controls": "Browse & press Play (ad-supported free)",
+      "iframeUrl": "https://tubitv.com/category/sci_fi_and_fantasy",
+      "accentColor": "#7C3AED",
+      "iconType": "custom",
+      "useProxy": true,
+      "thumbnailUrl": "/logos/movie-tubi-scifi.svg"
+    },
+    {
+      "id": "tubi-movies",
+      "title": "Tubi Free Movies Hub",
+      "section": "Movies",
+      "category": "Popular Hubs",
+      "description": "Search thousands of free ad-supported Hollywood movies, animated specials, and superhero titles on Tubi.",
+      "controls": "Search or pick a movie to watch free",
+      "iframeUrl": "https://tubitv.com/movies",
+      "accentColor": "#FA382F",
+      "iconType": "custom",
+      "useProxy": true,
+      "thumbnailUrl": "/logos/movie-tubi.svg"
+    },
+    {
+      "id": "plex-free-movies",
+      "title": "Plex Free Movies On Demand",
+      "section": "Movies",
+      "category": "Popular Hubs",
+      "description": "Watch thousands of free ad-supported Hollywood hits, action films, anime, and family favorites on Plex.",
+      "controls": "Browse & stream free on demand",
+      "iframeUrl": "https://watch.plex.tv/on-demand",
+      "accentColor": "#E5A00D",
+      "iconType": "custom",
+      "useProxy": true,
+      "thumbnailUrl": "/logos/movie-plex.svg"
+    },
+    {
+      "id": "youtube-free-movies",
+      "title": "YouTube Free Movies",
+      "section": "Movies",
+      "category": "Popular Hubs",
+      "description": "Official full-length popular movies and animated features available free with ads on YouTube.",
+      "controls": "Browse & play full-length films",
+      "iframeUrl": "https://www.youtube.com/feed/storefront?bp=ogUCKAI%3D",
+      "accentColor": "#DC2626",
+      "iconType": "custom",
+      "useProxy": true,
+      "thumbnailUrl": "/logos/movie-youtube-free.svg"
+    },
+    {
       "id": "big-buck-bunny",
       "title": "Big Buck Bunny (2008)",
       "category": "Animation",
@@ -269,7 +334,7 @@
       "iframeUrl": "https://pluto.tv/",
       "accentColor": "#EAB308",
       "iconType": "custom",
-      "useProxy": false,
+      "useProxy": true,
       "thumbnailUrl": "/logos/movie-pluto-tv.jpg"
     },
     {
@@ -282,7 +347,7 @@
       "iframeUrl": "https://www.distro.tv/",
       "accentColor": "#E11D48",
       "iconType": "custom",
-      "useProxy": false,
+      "useProxy": true,
       "thumbnailUrl": "/logos/movie-distro-tv.svg"
     },
     {
@@ -295,7 +360,7 @@
       "iframeUrl": "https://localnow.com/",
       "accentColor": "#0284C7",
       "iconType": "custom",
-      "useProxy": false,
+      "useProxy": true,
       "thumbnailUrl": "/logos/movie-local-now.png"
     },
     {

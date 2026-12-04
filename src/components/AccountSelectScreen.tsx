@@ -7,6 +7,7 @@ import {
   EyeOff,
   Lock,
   Moon,
+  Sparkles,
   Sun,
   User,
   UserPlus,
@@ -48,6 +49,7 @@ export function getRoleDisplayProps(role: string, roleName?: string, roleColor?:
       label: 'OWNER',
       isOwner: true,
       isAdmin: false,
+      isSpecial: false,
       hex: '#EAB308',
       textClass: 'text-yellow-500 dark:text-yellow-400',
     };
@@ -57,14 +59,26 @@ export function getRoleDisplayProps(role: string, roleName?: string, roleColor?:
       label: 'ADMIN',
       isOwner: false,
       isAdmin: true,
+      isSpecial: false,
       hex: '#DC2626',
       textClass: 'text-red-600 dark:text-red-400',
+    };
+  }
+  if (role === 'special') {
+    return {
+      label: (roleName || 'SPECIAL').trim(),
+      isOwner: false,
+      isAdmin: false,
+      isSpecial: true,
+      hex: sanitizeUiHexColor(roleColor || '#06B6D4'),
+      textClass: 'text-cyan-600 dark:text-cyan-400',
     };
   }
   return {
     label: (roleName || 'MEMBER').trim(),
     isOwner: false,
     isAdmin: false,
+    isSpecial: false,
     hex: sanitizeUiHexColor(roleColor),
     textClass: '',
   };

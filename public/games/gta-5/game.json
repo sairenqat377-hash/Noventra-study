@@ -8,5 +8,6 @@
   "accentColor": "#16A34A",
   "iconType": "gta-5",
   "year": "2026",
-  "thumbnailUrl": "/logos/gta-5.png"
+  "thumbnailUrl": "/logos/gta-5.png",
+  "useProxy": true
 }

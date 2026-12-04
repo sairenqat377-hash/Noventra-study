@@ -8,5 +8,6 @@
   "accentColor": "#F97316",
   "iconType": "custom",
   "year": "2026",
-  "thumbnailUrl": "/logos/fancy-pants-3.png"
+  "thumbnailUrl": "/logos/fancy-pants-3.png",
+  "useProxy": true
 }

@@ -8,5 +8,6 @@
   "accentColor": "#EA580C",
   "iconType": "basketball",
   "year": "2026",
-  "thumbnailUrl": "/logos/basketball-stars.jpg"
+  "thumbnailUrl": "/logos/basketball-stars.jpg",
+  "useProxy": true
 }

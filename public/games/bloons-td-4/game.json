@@ -8,5 +8,6 @@
   "accentColor": "#16A34A",
   "iconType": "custom",
   "year": "2026",
-  "thumbnailUrl": "/logos/bloons-td-4.png"
+  "thumbnailUrl": "/logos/bloons-td-4.png",
+  "useProxy": true
 }

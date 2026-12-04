@@ -8,5 +8,6 @@
   "accentColor": "#EF4444",
   "iconType": "custom",
   "year": "2026",
-  "thumbnailUrl": "/logos/stick-merge-2.png"
+  "thumbnailUrl": "/logos/stick-merge-2.png",
+  "useProxy": true
 }

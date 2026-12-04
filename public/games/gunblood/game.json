@@ -8,5 +8,6 @@
   "accentColor": "#991B1B",
   "iconType": "custom",
   "year": "2026",
-  "thumbnailUrl": "/logos/gunblood.png"
+  "thumbnailUrl": "/logos/gunblood.png",
+  "useProxy": true
 }

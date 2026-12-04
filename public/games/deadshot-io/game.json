@@ -8,5 +8,6 @@
   "accentColor": "#E11D48",
   "iconType": "deadshot",
   "year": "2026",
-  "thumbnailUrl": "/logos/deadshot-io.png"
+  "thumbnailUrl": "/logos/deadshot-io.png",
+  "useProxy": true
 }

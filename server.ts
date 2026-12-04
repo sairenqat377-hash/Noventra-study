@@ -3,10 +3,10 @@ import type { NextFunction, Request, Response } from 'express';
 import dns from 'node:dns/promises';
 import fs from 'node:fs';
 import net from 'node:net';
+import zlib from 'node:zlib';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import {
-  ADMIN_ROLE_ID,
   OWNER_ROLE_ID,
   type PublicUser,
   type UserStatus,
@@ -27,6 +27,7 @@ import {
   isOwnerSetupConfigured,
   listAllRoles,
   listAllUsersForAdmin,
+  mintProxyTicket,
   ownerAssignUserRole,
   registerRegularUser,
   resolveSavedProfiles,
@@ -34,6 +35,7 @@ import {
   revokeUserSessions,
   updateRoleConfig,
   updateUserLastRoute,
+  verifyProxyTicket,
 } from './server/authDb.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -45,6 +47,7 @@ interface AuthenticatedRequest extends Request {
   authUser?: PublicUser;
   authToken?: string;
   authViaCookie?: boolean;
+  proxyTicket?: string;
 }
 
 const authRateBuckets = new Map<string, { count: number; resetAt: number }>();
@@ -249,27 +252,64 @@ async function requireAuth(
   }
 }
 
-function requireAdminOrOwner(
-  req: AuthenticatedRequest,
-  res: Response,
-  next: NextFunction
-): void {
-  if (
-    !req.authUser ||
-    (req.authUser.role !== OWNER_ROLE_ID && req.authUser.role !== ADMIN_ROLE_ID)
-  ) {
-    res.status(403).json({ error: 'Administrator or Owner privileges required.' });
-    return;
-  }
-  next();
-}
-
 function requireOwner(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
   if (!req.authUser || req.authUser.role !== OWNER_ROLE_ID) {
     res.status(403).json({ error: 'Owner privileges required.' });
     return;
   }
   next();
+}
+
+async function requireWebOrProxyAuth(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  const extracted = extractSessionToken(req);
+  if (extracted) {
+    try {
+      const lookup = await getUserBySessionToken(extracted.token);
+      if (lookup && !lookup.statusError) {
+        if (lookup.user.role !== OWNER_ROLE_ID && !lookup.user.permissions.includes('unblocker')) {
+          res.status(403).json({ error: 'Unblocker permission is disabled for your account.' });
+          return;
+        }
+        req.authUser = lookup.user;
+        req.authToken = extracted.token;
+        req.authViaCookie = extracted.viaCookie;
+        if (typeof req.query.pt === 'string' && req.query.pt) {
+          req.proxyTicket = req.query.pt;
+        }
+        next();
+        return;
+      }
+    } catch (err) {
+      next(err);
+      return;
+    }
+  }
+
+  const pt = typeof req.query.pt === 'string' ? req.query.pt : '';
+  if (pt) {
+    try {
+      const ticketUser = await verifyProxyTicket(pt);
+      if (ticketUser) {
+        if (ticketUser.role !== OWNER_ROLE_ID && !ticketUser.permissions.includes('unblocker')) {
+          res.status(403).json({ error: 'Unblocker permission is disabled for your account.' });
+          return;
+        }
+        req.authUser = ticketUser;
+        req.proxyTicket = pt;
+        next();
+        return;
+      }
+    } catch (err) {
+      next(err);
+      return;
+    }
+  }
+
+  res.status(401).json({ error: 'Authentication required.' });
 }
 
 interface SearchResultItem {
@@ -372,22 +412,25 @@ async function fetchPublicWithRedirects(
 
   for (let hop = 0; hop <= maxRedirects; hop++) {
     const safeUrl = await validatePublicHttpUrl(currentUrl);
+    const forwardHeaders: Record<string, string> = {
+      'User-Agent':
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+      Accept:
+        options.headers?.accept ||
+        'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
+      'Accept-Language': 'en-US,en;q=0.9',
+    };
+    for (const hName of ['content-type', 'authorization', 'x-csrf-token', 'range']) {
+      if (options.headers?.[hName]) {
+        forwardHeaders[hName] = options.headers[hName];
+      }
+    }
     const resp = await fetch(safeUrl.toString(), {
       method,
       redirect: 'manual',
-      headers: {
-        'User-Agent':
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
-        Accept:
-          options.headers?.accept ||
-          'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
-        'Accept-Language': 'en-US,en;q=0.9',
-        ...(options.headers?.['content-type']
-          ? { 'Content-Type': options.headers['content-type'] }
-          : {}),
-      },
+      headers: forwardHeaders,
       body: method !== 'GET' && method !== 'HEAD' && body ? new Uint8Array(body) : undefined,
-      signal: AbortSignal.timeout(10000),
+      signal: AbortSignal.timeout(12000),
     });
 
     if (resp.status >= 300 && resp.status < 400) {
@@ -414,20 +457,54 @@ function escapeHtmlAttr(val: string): string {
     .replace(/>/g, '&gt;');
 }
 
-function rewriteHtmlForNoventra(html: string, finalUrl: string): string {
+function resolveStaticProxyUrl(rawAttr: string, finalUrl: string, ptSuffix: string, endpoint: 'proxy' | 'web'): string | null {
+  const trimmed = rawAttr.trim();
+  if (
+    !trimmed ||
+    trimmed.startsWith('#') ||
+    /^data:/i.test(trimmed) ||
+    /^blob:/i.test(trimmed) ||
+    /^javascript:/i.test(trimmed) ||
+    /^\/api\/(?:proxy|web)(?:[/?#]|$)/i.test(trimmed)
+  ) {
+    return null;
+  }
+  try {
+    const resolved = new URL(trimmed, finalUrl);
+    if (resolved.protocol !== 'http:' && resolved.protocol !== 'https:') return null;
+    return `/api/${endpoint}?url=${encodeURIComponent(resolved.toString())}${ptSuffix}`;
+  } catch {
+    return null;
+  }
+}
+
+function safeScriptJson(val: string): string {
+  return JSON.stringify(val)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026');
+}
+
+function rewriteHtmlForNoventra(html: string, finalUrl: string, proxyTicket?: string): string {
+  const ptSuffix = proxyTicket ? `&pt=${encodeURIComponent(proxyTicket)}` : '';
   const baseTag = `<base href="${escapeHtmlAttr(finalUrl)}" />`;
   const earlyShimScript = `
 <script>
 (function () {
-  var BASE_URL = ${JSON.stringify(finalUrl)};
+  var BASE_URL = ${safeScriptJson(finalUrl)};
+  var PT_SUFFIX = ${safeScriptJson(ptSuffix)};
   var ORIGIN = window.location.origin;
+
+  function isNoventraProxyPath(raw) {
+    return /^\/api\/(?:proxy|web)(?:[/?#]|$)/i.test(raw);
+  }
 
   function toTargetUrl(raw) {
     if (!raw || typeof raw !== 'string') return null;
-    if (raw.startsWith('/api/') || raw.startsWith('data:') || raw.startsWith('blob:') || raw.startsWith('#')) return null;
+    if (isNoventraProxyPath(raw) || raw.startsWith('data:') || raw.startsWith('blob:') || raw.startsWith('#') || raw.startsWith('javascript:')) return null;
     try {
       var parsed = new URL(raw, BASE_URL);
-      if (parsed.origin === ORIGIN && !parsed.pathname.startsWith('/api/')) {
+      if (parsed.origin === ORIGIN && !isNoventraProxyPath(parsed.pathname)) {
         return new URL(parsed.pathname + parsed.search + parsed.hash, BASE_URL).toString();
       }
       if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
@@ -435,6 +512,12 @@ function rewriteHtmlForNoventra(html: string, finalUrl: string): string {
       }
     } catch (_) {}
     return null;
+  }
+
+  function toProxiedResource(raw, kind) {
+    var resolved = toTargetUrl(raw);
+    if (!resolved) return null;
+    return '/api/' + (kind === 'web' ? 'web' : 'proxy') + '?url=' + encodeURIComponent(resolved) + PT_SUFFIX;
   }
 
   // Restore real target pathname before SPA routers read window.location.pathname
@@ -466,8 +549,94 @@ function rewriteHtmlForNoventra(html: string, finalUrl: string): string {
   try {
     if (navigator && navigator.serviceWorker) {
       navigator.serviceWorker.register = function () {
-        return Promise.resolve({});
+        return Promise.resolve({
+          installing: null,
+          waiting: null,
+          active: null,
+          scope: '/',
+          update: function () { return Promise.resolve(); },
+          unregister: function () { return Promise.resolve(true); },
+          addEventListener: function () {},
+          removeEventListener: function () {}
+        });
       };
+    }
+  } catch (_) {}
+
+  // Intercept dynamic script/link/iframe creation so lazy chunks & stylesheets stay unblocked without CORS credential errors
+  try {
+    var origSetAttr = Element.prototype.setAttribute;
+    Element.prototype.setAttribute = function (name, value) {
+      try {
+        var lowerName = String(name || '').toLowerCase();
+        var tag = this.tagName;
+        if (lowerName === 'integrity' || lowerName === 'crossorigin') {
+          if (tag === 'SCRIPT' || tag === 'LINK') return;
+        }
+        if ((tag === 'SCRIPT' || tag === 'EMBED') && lowerName === 'src') {
+          var p = toProxiedResource(String(value || ''), 'proxy');
+          if (p) return origSetAttr.call(this, name, p);
+        }
+        if (tag === 'LINK' && lowerName === 'href') {
+          var rel = (this.getAttribute('rel') || '').toLowerCase();
+          if (!rel || rel.indexOf('stylesheet') !== -1 || rel.indexOf('modulepreload') !== -1 || rel.indexOf('preload') !== -1 || rel.indexOf('manifest') !== -1) {
+            var pLink = toProxiedResource(String(value || ''), 'proxy');
+            if (pLink) return origSetAttr.call(this, name, pLink);
+          }
+        }
+        if (tag === 'IFRAME' && lowerName === 'src') {
+          var pFrame = toProxiedResource(String(value || ''), 'web');
+          if (pFrame) return origSetAttr.call(this, name, pFrame);
+        }
+      } catch (_) {}
+      return origSetAttr.call(this, name, value);
+    };
+
+    var scriptSrcDesc = Object.getOwnPropertyDescriptor(HTMLScriptElement.prototype, 'src');
+    if (scriptSrcDesc && scriptSrcDesc.set) {
+      Object.defineProperty(HTMLScriptElement.prototype, 'src', {
+        configurable: true,
+        enumerable: scriptSrcDesc.enumerable,
+        get: scriptSrcDesc.get,
+        set: function (val) {
+          var p = toProxiedResource(String(val || ''), 'proxy');
+          return scriptSrcDesc.set.call(this, p || val);
+        }
+      });
+    }
+
+    var linkHrefDesc = Object.getOwnPropertyDescriptor(HTMLLinkElement.prototype, 'href');
+    if (linkHrefDesc && linkHrefDesc.set) {
+      Object.defineProperty(HTMLLinkElement.prototype, 'href', {
+        configurable: true,
+        enumerable: linkHrefDesc.enumerable,
+        get: linkHrefDesc.get,
+        set: function (val) {
+          var rel = (this.rel || '').toLowerCase();
+          if (!rel || rel.indexOf('stylesheet') !== -1 || rel.indexOf('modulepreload') !== -1 || rel.indexOf('preload') !== -1 || rel.indexOf('manifest') !== -1) {
+            var p = toProxiedResource(String(val || ''), 'proxy');
+            if (p) return linkHrefDesc.set.call(this, p);
+          }
+          return linkHrefDesc.set.call(this, val);
+        }
+      });
+    }
+
+    var scriptCrossDesc = Object.getOwnPropertyDescriptor(HTMLScriptElement.prototype, 'crossOrigin');
+    if (scriptCrossDesc && scriptCrossDesc.set) {
+      Object.defineProperty(HTMLScriptElement.prototype, 'crossOrigin', {
+        configurable: true,
+        get: function () { return null; },
+        set: function () {}
+      });
+    }
+    var linkCrossDesc = Object.getOwnPropertyDescriptor(HTMLLinkElement.prototype, 'crossOrigin');
+    if (linkCrossDesc && linkCrossDesc.set) {
+      Object.defineProperty(HTMLLinkElement.prototype, 'crossOrigin', {
+        configurable: true,
+        get: function () { return null; },
+        set: function () {}
+      });
     }
   } catch (_) {}
 
@@ -482,19 +651,55 @@ function rewriteHtmlForNoventra(html: string, finalUrl: string): string {
     };
   } catch (_) {}
 
-  // Route relative/cross-origin fetch calls through /api/proxy
+  // Route relative/cross-origin fetch calls through /api/proxy (with direct fallback on 413 payload limits)
   try {
     var origFetch = window.fetch;
     if (typeof origFetch === 'function') {
       window.fetch = function (input, init) {
         try {
-          var rawUrl = typeof input === 'string' ? input : (input && input.url) || '';
-          if (rawUrl && !rawUrl.startsWith('/api/') && !rawUrl.startsWith('data:') && !rawUrl.startsWith('blob:')) {
+          var rawUrl =
+            typeof input === 'string'
+              ? input
+              : input instanceof URL
+                ? input.toString()
+                : (input && input.url) || '';
+          if (rawUrl && !isNoventraProxyPath(rawUrl) && !rawUrl.startsWith('data:') && !rawUrl.startsWith('blob:')) {
             var resolved = toTargetUrl(rawUrl);
             if (resolved) {
-              var proxied = '/api/proxy?url=' + encodeURIComponent(resolved);
-              if (typeof input === 'string') return origFetch.call(this, proxied, init);
-              return origFetch.call(this, new Request(proxied, input), init);
+              var proxied = '/api/proxy?url=' + encodeURIComponent(resolved) + PT_SUFFIX;
+              var dispatchFetch = function (finalInit) {
+                return origFetch.call(window, proxied, finalInit).then(function (resp) {
+                  if (resp && resp.status === 413) {
+                    return origFetch.call(window, resolved, finalInit);
+                  }
+                  return resp;
+                });
+              };
+              if (typeof input === 'string' || input instanceof URL) {
+                return dispatchFetch(init);
+              }
+              var reqMethod = (init && init.method) || input.method || 'GET';
+              if (!init && reqMethod !== 'GET' && reqMethod !== 'HEAD' && typeof input.clone === 'function') {
+                return input.clone().arrayBuffer().then(function (buf) {
+                  return dispatchFetch({
+                    method: reqMethod,
+                    headers: input.headers,
+                    body: buf && buf.byteLength ? buf : undefined,
+                    signal: input.signal
+                  });
+                }).catch(function () {
+                  return dispatchFetch({
+                    method: reqMethod,
+                    headers: input.headers,
+                    signal: input.signal
+                  });
+                });
+              }
+              return dispatchFetch(init || {
+                method: reqMethod,
+                headers: input.headers,
+                signal: input.signal
+              });
             }
           }
         } catch (_) {}
@@ -508,10 +713,10 @@ function rewriteHtmlForNoventra(html: string, finalUrl: string): string {
     var origXhrOpen = XMLHttpRequest.prototype.open;
     XMLHttpRequest.prototype.open = function (method, url) {
       try {
-        if (typeof url === 'string' && !url.startsWith('/api/') && !url.startsWith('data:') && !url.startsWith('blob:')) {
+        if (typeof url === 'string' && !isNoventraProxyPath(url) && !url.startsWith('data:') && !url.startsWith('blob:')) {
           var resolved = toTargetUrl(url);
           if (resolved) {
-            arguments[1] = '/api/proxy?url=' + encodeURIComponent(resolved);
+            arguments[1] = '/api/proxy?url=' + encodeURIComponent(resolved) + PT_SUFFIX;
           }
         }
       } catch (_) {}
@@ -520,6 +725,7 @@ function rewriteHtmlForNoventra(html: string, finalUrl: string): string {
   } catch (_) {}
 
   document.addEventListener('click', function (e) {
+    if (e.defaultPrevented) return;
     var link = e.target && e.target.closest ? e.target.closest('a[href]') : null;
     if (!link) return;
     var href = link.getAttribute('href');
@@ -529,9 +735,10 @@ function rewriteHtmlForNoventra(html: string, finalUrl: string): string {
       e.preventDefault();
       window.parent.postMessage({ type: 'NOVENTRA_NAVIGATE', url: abs }, '*');
     }
-  }, true);
+  }, false);
 
   document.addEventListener('submit', function (e) {
+    if (e.defaultPrevented) return;
     var form = e.target;
     if (!form || form.tagName !== 'FORM') return;
     var method = (form.getAttribute('method') || 'GET').toUpperCase();
@@ -548,15 +755,57 @@ function rewriteHtmlForNoventra(html: string, finalUrl: string): string {
       });
       window.parent.postMessage({ type: 'NOVENTRA_NAVIGATE', url: u.toString() }, '*');
     } catch (_) {}
-  }, true);
+  }, false);
 })();
 </script>`;
 
   let out = html;
-  // Remove CSP & frame-restricting meta tags and SRI integrity hashes that break rewritten pages
+  // Strip upstream <base> tags, CSP & frame-restricting meta tags, integrity hashes, and crossorigin attributes
+  out = out.replace(/<base\b[^>]*>/gi, '');
   out = out.replace(/<meta[^>]*http-equiv=["']?Content-Security-Policy[^"']*["']?[^>]*>/gi, '');
   out = out.replace(/<meta[^>]*http-equiv=["']?X-Frame-Options["']?[^>]*>/gi, '');
-  out = out.replace(/\sintegrity=["'][^"']*["']/gi, '');
+  out = out.replace(/\sintegrity=(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+  out = out.replace(/\scrossorigin(?:=(?:"[^"]*"|'[^']*'|[^\s>]+))?/gi, '');
+
+  // Rewrite static <script src="...">, <link href="...">, <embed src="...">, <object data="...">, and <iframe src="...">
+  out = out.replace(/<script\b([^>]*?)\bsrc=(?:"([^"]*)"|'([^']*)'|([^\s>]+))([^>]*)>/gi, (full, pre, q1, q2, q3, post) => {
+    const raw = q1 ?? q2 ?? q3 ?? '';
+    const proxied = resolveStaticProxyUrl(raw, finalUrl, ptSuffix, 'proxy');
+    if (!proxied) return full;
+    return `<script${pre}src="${escapeHtmlAttr(proxied)}"${post}>`;
+  });
+
+  out = out.replace(/<link\b([^>]*?)\bhref=(?:"([^"]*)"|'([^']*)'|([^\s>]+))([^>]*)>/gi, (full, pre, q1, q2, q3, post) => {
+    const raw = q1 ?? q2 ?? q3 ?? '';
+    const combined = `${pre} ${post}`;
+    if (!/\brel=(?:"[^"]*(?:stylesheet|modulepreload|manifest|preload)[^"]*"|'[^']*(?:stylesheet|modulepreload|manifest|preload)[^']*'|(?:stylesheet|modulepreload|manifest|preload))/i.test(combined)) {
+      return full;
+    }
+    const proxied = resolveStaticProxyUrl(raw, finalUrl, ptSuffix, 'proxy');
+    if (!proxied) return full;
+    return `<link${pre}href="${escapeHtmlAttr(proxied)}"${post}>`;
+  });
+
+  out = out.replace(/<embed\b([^>]*?)\bsrc=(?:"([^"]*)"|'([^']*)'|([^\s>]+))([^>]*)>/gi, (full, pre, q1, q2, q3, post) => {
+    const raw = q1 ?? q2 ?? q3 ?? '';
+    const proxied = resolveStaticProxyUrl(raw, finalUrl, ptSuffix, 'proxy');
+    if (!proxied) return full;
+    return `<embed${pre}src="${escapeHtmlAttr(proxied)}"${post}>`;
+  });
+
+  out = out.replace(/<object\b([^>]*?)\bdata=(?:"([^"]*)"|'([^']*)'|([^\s>]+))([^>]*)>/gi, (full, pre, q1, q2, q3, post) => {
+    const raw = q1 ?? q2 ?? q3 ?? '';
+    const proxied = resolveStaticProxyUrl(raw, finalUrl, ptSuffix, 'proxy');
+    if (!proxied) return full;
+    return `<object${pre}data="${escapeHtmlAttr(proxied)}"${post}>`;
+  });
+
+  out = out.replace(/<iframe\b([^>]*?)\bsrc=(?:"([^"]*)"|'([^']*)'|([^\s>]+))([^>]*)>/gi, (full, pre, q1, q2, q3, post) => {
+    const raw = q1 ?? q2 ?? q3 ?? '';
+    const proxied = resolveStaticProxyUrl(raw, finalUrl, ptSuffix, 'web');
+    if (!proxied) return full;
+    return `<iframe${pre}src="${escapeHtmlAttr(proxied)}"${post}>`;
+  });
 
   if (/<head[^>]*>/i.test(out)) {
     out = out.replace(/<head[^>]*>/i, (m) => `${m}\n${baseTag}\n${earlyShimScript}`);
@@ -1063,11 +1312,29 @@ export async function createNoventraApp(options?: {
     }
   );
 
-  // Owner & Admin Console APIs (Strictly verified server-side)
+  app.post(
+    '/api/auth/proxy-ticket',
+    requireAuth,
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const user = req.authUser!;
+        if (user.role !== OWNER_ROLE_ID && !user.permissions.includes('unblocker')) {
+          res.status(403).json({ error: 'Unblocker permission is disabled for your account.' });
+          return;
+        }
+        const ticket = await mintProxyTicket(user.id);
+        res.json({ ticket });
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  // Owner Control Console APIs (Strictly restricted to OWNER server-side — ADMIN has zero account/user access)
   app.get(
     '/api/admin/users',
     requireAuth,
-    requireAdminOrOwner,
+    requireOwner,
     async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
       try {
         const q = typeof req.query.q === 'string' ? req.query.q : '';
@@ -1087,7 +1354,7 @@ export async function createNoventraApp(options?: {
   app.get(
     '/api/admin/roles',
     requireAuth,
-    requireAdminOrOwner,
+    requireOwner,
     async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
       try {
         const allRoles = await listAllRoles();
@@ -1195,7 +1462,7 @@ export async function createNoventraApp(options?: {
     '/api/admin/users/:id/status',
     authJsonParser,
     requireAuth,
-    requireAdminOrOwner,
+    requireOwner,
     async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
       try {
         const targetId = String(req.params.id || '');
@@ -1241,7 +1508,7 @@ export async function createNoventraApp(options?: {
     '/api/admin/users/:id/reset-password',
     authJsonParser,
     requireAuth,
-    requireAdminOrOwner,
+    requireOwner,
     async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
       try {
         const targetId = String(req.params.id || '');
@@ -1261,7 +1528,7 @@ export async function createNoventraApp(options?: {
   app.delete(
     '/api/admin/users/:id',
     requireAuth,
-    requireAdminOrOwner,
+    requireOwner,
     async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
       try {
         const targetId = String(req.params.id || '');
@@ -1279,14 +1546,9 @@ export async function createNoventraApp(options?: {
 
   app.all(
     '/api/proxy',
-    requireAuth,
+    requireWebOrProxyAuth,
     express.raw({ type: '*/*', limit: '2mb' }),
     async (req: AuthenticatedRequest, res: Response) => {
-      const user = req.authUser!;
-      if (user.role !== OWNER_ROLE_ID && !user.permissions.includes('unblocker')) {
-        res.status(403).json({ error: 'Unblocker permission is disabled for your account.' });
-        return;
-      }
       const rawUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
       if (!rawUrl) {
         res.status(400).json({ error: 'Missing url parameter.' });
@@ -1295,28 +1557,70 @@ export async function createNoventraApp(options?: {
 
       try {
         const incomingHeaders: Record<string, string> = {};
-        if (typeof req.headers.accept === 'string') {
-          incomingHeaders.accept = req.headers.accept;
-        }
-        if (typeof req.headers['content-type'] === 'string') {
-          incomingHeaders['content-type'] = req.headers['content-type'];
+        for (const hName of ['accept', 'content-type', 'authorization', 'x-csrf-token', 'range']) {
+          const val = req.headers[hName];
+          if (typeof val === 'string' && val) {
+            incomingHeaders[hName] = val;
+          }
         }
         const bodyBuf = Buffer.isBuffer(req.body) ? req.body : undefined;
-        const { response } = await fetchPublicWithRedirects(rawUrl, {
+        const { finalUrl, response } = await fetchPublicWithRedirects(rawUrl, {
           method: req.method,
           headers: incomingHeaders,
           body: bodyBuf,
         });
 
+        const declaredLength = Number(response.headers.get('content-length') || 0);
+        if (
+          (req.method === 'GET' || req.method === 'HEAD') &&
+          Number.isFinite(declaredLength) &&
+          declaredLength > 4 * 1024 * 1024
+        ) {
+          res.redirect(307, finalUrl);
+          return;
+        }
+
         const contentType = response.headers.get('content-type') || 'application/octet-stream';
-        const buf = Buffer.from(await response.arrayBuffer());
-        if (buf.length > 8 * 1024 * 1024) {
+        const rawBuf = Buffer.from(await response.arrayBuffer());
+        const acceptEncoding = String(req.headers['accept-encoding'] || '');
+        const isCompressible =
+          /text\/|javascript|ecmascript|json|xml|svg|wasm/i.test(contentType);
+
+        if (rawBuf.length > 4 * 1024 * 1024) {
+          if (
+            isCompressible &&
+            acceptEncoding.includes('gzip')
+          ) {
+            const gz = zlib.gzipSync(rawBuf, { level: 6 });
+            if (gz.length <= 4 * 1024 * 1024) {
+              res.status(response.status);
+              res.setHeader('Content-Type', contentType);
+              res.setHeader('Content-Encoding', 'gzip');
+              res.setHeader('Vary', 'Accept-Encoding');
+              res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+              res.send(gz);
+              return;
+            }
+          }
+          if (req.method === 'GET' || req.method === 'HEAD') {
+            res.redirect(307, finalUrl);
+            return;
+          }
           res.status(413).send('Proxied payload too large.');
           return;
         }
+
         res.status(response.status);
         res.setHeader('Content-Type', contentType);
-        res.send(buf);
+        res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+        if (isCompressible && rawBuf.length > 24 * 1024 && acceptEncoding.includes('gzip')) {
+          const gz = zlib.gzipSync(rawBuf, { level: 6 });
+          res.setHeader('Content-Encoding', 'gzip');
+          res.setHeader('Vary', 'Accept-Encoding');
+          res.send(gz);
+          return;
+        }
+        res.send(rawBuf);
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Proxy request failed.';
         res.status(502).json({ error: message });
@@ -1324,12 +1628,7 @@ export async function createNoventraApp(options?: {
     }
   );
 
-  app.get('/api/web', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
-    const user = req.authUser!;
-    if (user.role !== OWNER_ROLE_ID && !user.permissions.includes('unblocker')) {
-      res.status(403).send('Unblocker permission is disabled for your account.');
-      return;
-    }
+  app.get('/api/web', requireWebOrProxyAuth, async (req: AuthenticatedRequest, res: Response) => {
     const rawUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
     if (!rawUrl) {
       res.status(400).send('Missing url parameter.');
@@ -1342,13 +1641,13 @@ export async function createNoventraApp(options?: {
 
       if (contentType.includes('text/html') || contentType.includes('application/xhtml+xml')) {
         const html = await response.text();
-        const rewritten = rewriteHtmlForNoventra(html, finalUrl);
+        const rewritten = rewriteHtmlForNoventra(html, finalUrl, req.proxyTicket);
         res.setHeader('Content-Type', 'text/html; charset=utf-8');
         res.send(rewritten);
       } else {
         const buf = Buffer.from(await response.arrayBuffer());
-        if (buf.length > 8 * 1024 * 1024) {
-          res.status(413).send('Resource too large.');
+        if (buf.length > 4 * 1024 * 1024) {
+          res.redirect(307, finalUrl);
           return;
         }
         res.setHeader('Content-Type', contentType);

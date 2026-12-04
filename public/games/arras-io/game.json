@@ -8,5 +8,6 @@
   "accentColor": "#0284C7",
   "iconType": "custom",
   "year": "2026",
-  "thumbnailUrl": "/logos/arras-io.png"
+  "thumbnailUrl": "/logos/arras-io.png",
+  "useProxy": true
 }

@@ -8,5 +8,6 @@
   "accentColor": "#8B5CF6",
   "iconType": "custom",
   "year": "2026",
-  "thumbnailUrl": "/logos/geometry-jump.png"
+  "thumbnailUrl": "/logos/geometry-jump.png",
+  "useProxy": true
 }

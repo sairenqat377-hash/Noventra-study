@@ -8,5 +8,6 @@
   "accentColor": "#8B5CF6",
   "iconType": "run-3",
   "year": "2026",
-  "thumbnailUrl": "/logos/run-3.png"
+  "thumbnailUrl": "/logos/run-3.png",
+  "useProxy": true
 }

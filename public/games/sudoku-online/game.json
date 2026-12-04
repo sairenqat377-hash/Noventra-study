@@ -8,5 +8,6 @@
   "accentColor": "#6366F1",
   "iconType": "custom",
   "year": "2026",
-  "thumbnailUrl": "/logos/sudoku-online.jpg"
+  "thumbnailUrl": "/logos/sudoku-online.jpg",
+  "useProxy": true
 }

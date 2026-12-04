@@ -8,5 +8,6 @@
   "accentColor": "#D97706",
   "iconType": "custom",
   "year": "2026",
-  "thumbnailUrl": "/logos/dummy-never-fails-2.png"
+  "thumbnailUrl": "/logos/dummy-never-fails-2.png",
+  "useProxy": true
 }

@@ -8,5 +8,6 @@
   "accentColor": "#F97316",
   "iconType": "sandspiel",
   "year": "2026",
-  "thumbnailUrl": "/logos/sandspiel.png"
+  "thumbnailUrl": "/logos/sandspiel.png",
+  "useProxy": true
 }

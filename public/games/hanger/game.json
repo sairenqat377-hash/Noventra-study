@@ -8,5 +8,6 @@
   "accentColor": "#F97316",
   "iconType": "custom",
   "year": "2026",
-  "thumbnailUrl": "/logos/hanger.png"
+  "thumbnailUrl": "/logos/hanger.png",
+  "useProxy": true
 }

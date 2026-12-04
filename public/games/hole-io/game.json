@@ -8,5 +8,6 @@
   "accentColor": "#8B5CF6",
   "iconType": "hole-io",
   "year": "2026",
-  "thumbnailUrl": "/logos/hole-io.jpg"
+  "thumbnailUrl": "/logos/hole-io.jpg",
+  "useProxy": true
 }
